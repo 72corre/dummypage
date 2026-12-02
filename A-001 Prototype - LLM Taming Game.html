@@ -468,6 +468,50 @@ background:var(--panel2); color:var(--ink); font-weight:800; font-size:14px;
 border:1px solid var(--line); border-radius:7px; background:var(--panel3); padding:10px 12px;
 display:flex; flex-direction:column; gap:5px;
 }
+.relic.equipped{ border-color:var(--green); box-shadow:inset 0 0 0 1px var(--green);}
+.relic .rl-slot{ display:inline-block; font-size:10px; font-weight:800; border:1px solid var(--line2); border-radius:3px; padding:0 5px; color:var(--ink2); margin-right:5px;}
+.relic .rl-slot.persona{ border-color:var(--cyan); color:var(--cyan);}
+.relic .rl-slot.curse{ border-color:var(--red); color:var(--red);}
+.relic .rl-rank{ font-size:11px; color:var(--gold); font-weight:700;}
+.relic .rl-btns{ display:flex; gap:6px; flex-wrap:wrap;}
+.relic .rl-btns .buy-btn{ min-height:44px; min-width:0; flex:1; font-size:12px; padding:6px 8px;}
+.eq-btn{
+flex:1; min-height:44px; padding:6px 8px; border-radius:5px; font-weight:800; font-size:12px;
+background:var(--panel2); border:2px solid var(--line2); color:var(--ink);
+}
+.eq-btn.on{ background:var(--green-dk); border-color:var(--green); color:#a9f2cd;}
+.eq-btn:disabled{ opacity:.45;}
+.slot-note{ font-size:11.5px; color:var(--ink2); line-height:1.6; border:1px dashed var(--line2); border-radius:6px; padding:7px 10px; margin-bottom:8px;}
+.mini-btn{
+min-height:34px; padding:4px 10px; border-radius:4px; border:1px solid var(--line2);
+background:var(--panel2); color:var(--ink); font-weight:700; font-size:11.5px;
+}
+.mini-btn.on{ background:var(--green-dk); border-color:var(--green); color:#a9f2cd;}
+.mini-btn.gold{ background:var(--gold); border-color:var(--gold); color:var(--gold-ink);}
+.pb-chip{ border:1px solid var(--line2); border-radius:3px; padding:1px 7px; font-size:10.5px; color:var(--ink2);}
+.pb-chip.warn{ border-color:var(--red); color:var(--red); font-weight:700;}
+.pb-chip b{ color:var(--ink);}
+/* A/B 2案（徹夜神話） */
+.ab-cols{ display:flex; gap:10px; align-items:flex-start;}
+.ab-col{ flex:1 1 0; min-width:0; border:1px solid var(--line2); border-radius:6px; padding:8px 10px; background:var(--panel3);}
+.ab-col .ab-tag{ font-size:10.5px; font-weight:800; color:var(--acc,#57c7ff); letter-spacing:.08em;}
+@media (max-width:900px){ .ab-cols{ flex-direction:column;} .ab-col{ width:100%;} }
+/* 運営の状態表示・キュー */
+.live-stats{ display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;}
+.live-stat{ border:1px solid var(--line); border-radius:5px; background:var(--panel3); padding:4px 9px; font-size:11px; color:var(--ink2);}
+.live-stat b{ color:var(--ink); font-size:13px; font-variant-numeric:tabular-nums;}
+.mine-row{ display:flex; gap:8px; align-items:baseline; font-size:11.5px; background:#1a0d12; border:1px solid #4a2432; border-radius:5px; padding:5px 9px; color:#ffb3c0; margin-top:4px;}
+.mine-row b{ color:#ff8fa8;}
+.mine-row .mn-r{ margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.thr-row{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink2); margin-top:7px; flex-wrap:wrap;}
+.thr-row b{ color:var(--ink); font-variant-numeric:tabular-nums;}
+.price-choices{ display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;}
+.price-choices .mini-btn{ flex:1; min-height:46px; font-size:12px;}
+.extra-line{ font-size:12px; line-height:1.6; border:1px solid var(--line); border-radius:5px; padding:5px 9px; background:var(--panel3); color:var(--ink2);}
+.extra-line b{ color:var(--ink);}
+.extra-line.devil{ border-color:#4a2432; color:#ffb3c0;}
+.extra-line.devil b{ color:#ff8fa8;}
+.slop-box .slop-honne{ color:var(--teal); font-weight:700;}
 .relic.rl-name{ font-weight:800; font-size:13.5px;}
 .relic.rl-eff{ font-size:11.5px; color:var(--ink2); line-height:1.55; flex:1;}
 .relic.rl-pips{ color:var(--gold); letter-spacing:2px; font-size:12px;}
@@ -640,6 +684,7 @@ body{ overflow:auto;}
 <span class="tb-stat">月額クラウド <b id="tbBill">$0</b></span>
 <span class="tb-stat">画面使用率 <b id="tbScreen">1/4</b><span id="screenMeter"><i class="on"></i><i></i><i></i><i></i></span></span>
 <span class="tb-stat" id="tbMA" title="M&Aで売った場合の売却額とレリック（買収pt）獲得数">M&amp;A 売却額 <b id="tbMAVal">$0</b> ／ <b id="tbMAPt">+0 pt</b></span>
+<span class="tb-stat" id="tbLoadout" title="この事業で効いているレリック装備（付け替えはM&A画面のレリックシートで。次の事業から効く）">装備 <b id="tbLoadoutVal" style="font-size:11.5px">なし</b></span>
 <span class="tb-sp"></span>
 <button class="tb-btn" id="btnHelp" type="button">HELP</button>
 <button class="tb-btn red" id="btnLoan" type="button" hidden>緊急融資 +$1,500</button>
@@ -876,23 +921,131 @@ var RES_STEPS = [
 { k:"方法", opts:["大量集計（速い・浅い）","深掘りインタビュー（遅い・深い）","競合タイトルの分析","プレイ動画の行動観察"]},
 { k:"解釈", opts:[]}
 ];
+/* 方法の素性（項目8）： 偏り（得意ジャンル）／信頼度%／標本数。
+   対象×場所×方法の噛み合わせ（隠し相性）は、この素性と組み合わせから決まる */
+var RES_METHODS = [
+{ name:"大量集計（速い・浅い）", bias:"放置・育成など数の出るジャンル", biasGenres:["放置","育成","経営"], trust:62, samples:"約12,000件" },
+{ name:"深掘りインタビュー（遅い・深い）", bias:"ホラー・パズルなど没入系", biasGenres:["ホラー","パズル","脱出"], trust:78, samples:"18件" },
+{ name:"競合タイトルの分析", bias:"ローグライク・タワーディフェンス", biasGenres:["ローグライク","タワーディフェンス","経営"], trust:70, samples:"競合42本" },
+{ name:"プレイ動画の行動観察", bias:"音ゲー・アクション系の動き", biasGenres:["音ゲー","釣り","掃除"], trust:66, samples:"動画310本" }
+];
 var LIVE_TYPES = [
 { name:"アップデート", auto:true},
 { name:"イベント開催", auto:true},
 { name:"コミュニティ対応", auto:true},
 { name:"価格改定", auto:false}
 ];
-/* レリックは「周回の形を変えるもの」に絞る（承認済み調整1）：
-   DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率 の3種だけ */
+/* レリック装備スロット制（フェーズ1・項目7）：
+   「所有」と「装備」を分ける。人格枠1／装備枠（初期2、拡張で最大4）／呪物枠1（3周目から）。
+   購入＝所有。装備はレリックシートで付け替え、事業開始時にその周回へ固定される。
+   旧3種も装備枠の対象で、効果は「装備中かつそのレベル」でのみ参照する */
 var RELICS = [
-{ key:"disp5", name:"DISPLAY 5 解禁済みで開始", max:1, costs:[3], eff:"新規事業が DISPLAY 5（LLM連携メーラー）設置済みで始まる。メールの周回が最初から回り、序盤の形が変わる"},
-{ key:"gatepass", name:"Gate通過支援", max:2, costs:[2,4], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
-{ key:"income", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 +25% / Lv（Lv3で ×1.75）。初動・日次売上とも。周回の稼ぎ方が変わる"}
+{ key:"disp5", slot:"gear", name:"DISPLAY 5 解禁済みで開始", max:1, costs:[3], eff:"新規事業が DISPLAY 5（LLM連携メーラー）設置済みで始まる。メールの周回が最初から回り、序盤の形が変わる"},
+{ key:"gatepass", slot:"gear", name:"Gate通過支援", max:2, costs:[2,4], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
+{ key:"income", slot:"gear", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 +25% / Lv（Lv3で ×1.75）。初動・日次売上とも。周回の稼ぎ方が変わる"},
+{ key:"careful", slot:"persona", name:"慎重派", max:1, costs:[10], eff:"提案の想定レンジ幅 ×0.7（精度が上がる）。代わりに全工程の作業時間 ×1.15"},
+{ key:"gambler", slot:"persona", name:"ギャンブラー", max:1, costs:[10], eff:"品質の振れ幅が大きくなる（想定レンジ幅 ×1.5、上振れも下振れも）。初動売上のランダム幅も拡大"},
+{ key:"sycophant", slot:"persona", name:"忖度型", max:1, costs:[6], eff:"提案が無難寄りになる（appeal +8／Gateリスク −6）。ただし考え直すたびにそのタイトル中だけ「幻覚率」が +12% ずつ上がり、幻覚率に応じて表示レンジが広がり SLOP が増える"},
+{ key:"oath", slot:"gear", name:"手書きの誓い", max:1, costs:[14], eff:"指定した1工程（手書き対象）は自動判断が一切効かず、その工程の提案を受け入れた時の品質寄与に +8 相当のボーナス。M&A売却pt +30%"},
+{ key:"thoughtlog", slot:"gear", name:"思考ログ閲覧", max:1, costs:[16], eff:"全提案にボットの「思考ログ」1行が付く。質の悪い提案では、思考ログが時々欠陥を漏らす"},
+{ key:"devil", slot:"gear", name:"反対意見AI", max:1, costs:[18], eff:"全提案にもう1つのAIの反対意見1行とその信頼度が付く。反対意見は提案の弱点を突くことが多い"},
+{ key:"rollback", slot:"gear", name:"ロールバック権", max:1, costs:[20], eff:"1タイトルに1回だけ、直前に受け入れた判断を巻き戻せる（その工程の判断前に戻り、コストと日数も戻る）"},
+{ key:"directed", slot:"gear", name:"指向性のある考え直し", max:1, costs:[22], eff:"考え直しの上限が半分（切り上げ）になる代わり、考え直す時に方向（品質／日程／安全）を選べて、新しい提案がその方向に寄る"},
+{ key:"manual", slot:"gear", name:"社内マニュアル", max:1, costs:[26], eff:"自動判断が、その工程でのプレイヤー自身の過去の手動判断の傾向（受け入れ率）を真似る。手動判断の記録が少ない工程では従来どおり"},
+{ key:"shuffle", slot:"gear", name:"工程シャッフル許可証", max:1, costs:[16], eff:"周回開始時に工程1〜4の順番をシャッフルして固定できる（レリックシートで ON/OFF と再シャッフル）。シャッフル中は提案文面に因果の逆転した SLOP が混ざり、シャッフル中に発売した作品は売上 +15%"},
+{ key:"glasses", slot:"gear", name:"真実の透視メガネ", max:1, costs:[12], eff:"全 SLOP ボックスに「本音」1行が追加され、本音は提案の実際の質と相関する。代わりに、確定報酬系（メール送信特典、出荷時のフォロワー獲得）が半減する"},
+{ key:"ghost", slot:"curse", name:"前社の亡霊", max:1, costs:[12], eff:"M&A売却pt +50%。代わりに届くメールの約25%が「前社の案件」になる。前社メールを送信まで処理すると売却時ボーナスptの種が貯まる（2通で+1pt）。破棄・保管で見逃すと「信用」−1。信用が0以下になると Gate の表示リスク +10"},
+{ key:"allnight", slot:"curse", name:"徹夜神話", max:1, costs:[10], eff:"全工程の作業時間 ×0.5、売上 +25%。代わりに考え直しが廃止され、各判断で2案（A/B）が並んでどちらか1つを選ぶ形になる。作品を発売するたび「睡眠負債」+1。負債が溜まるほど A/B の質の差が縮み、20以上で両案とも誤字だらけになる。負債は「1作品休む」で −10"},
+{ key:"trial", slot:"curse", name:"永続トライアル", max:1, costs:[8], eff:"育成・自動化の購入費がすべて90%オフ（支払いは表示価格の10%）。代わりに作品を3本発売するごとに更新通知が出て、「払う（$4,980、払うたび次回は2倍）」か「断る（最も高額な購入済み自動化が1段階巻き戻る）」かを選ぶ。選ぶまで先に進めない"},
+{ key:"fuel", slot:"curse", name:"炎上＝燃料", max:1, costs:[10], eff:"事故（審査落ち、メール事故、低品質の出荷）が起きるたび「カルト信者」+15。全売上に ×(1 + カルト信者/2000) の下駄が乗る。代わりに宣伝系の効果（promo の上昇）が ×0.8 に鈍る"}
 ];
+function relicDef(key){ for (var i=0;i<RELICS.length;i++) if (RELICS[i].key === key) return RELICS[i]; return null; }
+/* 同時装備不可のペア（理由つきで止める） */
+var RELIC_EXCLUDES = [
+["oath","manual","手書きの誓いと社内マニュアルは同時装備できない — 手動と決めた工程は、自動判断に学習させない"],
+["devil","sycophant","反対意見AIと忖度型は同時装備できない — 反対意見まで忖度してしまう"],
+["directed","allnight","指向性のある考え直しと徹夜神話は同時装備できない — 徹夜神話では考え直し自体が廃止される"]
+];
+var GEAR_SLOT_COSTS = [30, 75]; /* 3枠目・4枠目の拡張価格（pt） */
 
 /* ================= state ================= */
-var META = { pt:0, totalPt:0, relics:{ disp5:0, gatepass:0, income:0}, runs:0};
+var META = { pt:0, totalPt:0, relics:{ disp5:0, gatepass:0, income:0}, runs:0,
+/* フェーズ1で追加（既存セーブ互換： ensureMeta が欠けたフィールドを安全な初期値で埋める） */
+equip:{ persona:null, gear:[], curse:null }, gearExt:0, mastery:{},
+resHits:{}, manualHist:{}, oathStage:0, shuffleOn:false, shuffleOrder:null };
+function ensureMeta(){
+  if (!META.relics) META.relics = {};
+  if (!META.equip) META.equip = { persona:null, gear:[], curse:null };
+  if (!Array.isArray(META.equip.gear)) META.equip.gear = [];
+  if (META.gearExt == null) META.gearExt = 0;
+  if (!META.mastery) META.mastery = {};
+  if (!META.resHits) META.resHits = {};
+  if (!META.manualHist) META.manualHist = {};
+  if (META.oathStage == null) META.oathStage = 0;
+  if (META.shuffleOn == null) META.shuffleOn = false;
+  if (META.runs == null) META.runs = 0;
+}
+ensureMeta();
 var S = null;
+/* ===== レリック装備の参照（この周回に固定された loadout だけを見る） ===== */
+function gearSlotsMax(){ return 2 + (META.gearExt || 0); }
+function curseUnlocked(){ return (META.runs || 0) >= 2; } /* 転生2回完了後の3周目から */
+function eq(key){ /* この周回で装備中か */
+  if (!S || !S.loadout) return false;
+  return S.loadout.persona === key || S.loadout.curse === key || S.loadout.gear.indexOf(key) >= 0;
+}
+function eqLv(key){ return eq(key) ? (META.relics[key] || 0) : 0; } /* 装備中かつそのレベル */
+function masteryCount(key){ return META.mastery[key] || 0; }
+function masteryRank(key){ var n = masteryCount(key); return n >= 8 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0; } /* 3回でII、8回でIII */
+function masteryMult(key){ var r = masteryRank(key); return r >= 3 ? 2 : r >= 2 ? 1.5 : 1; } /* 数値効果： II +50%、III +100% */
+function effGateLv(){ return eqLv("gatepass") * masteryMult("gatepass"); }
+function rangeFactor(){ /* 人格枠： 想定レンジ幅の倍率 */
+  var f = 1;
+  if (eq("careful")) f *= 1 - 0.3 * masteryMult("careful");
+  if (eq("gambler")) f *= 1 + 0.5 * masteryMult("gambler");
+  return f;
+}
+function workTimeMult(){ /* 人格・呪物： 全工程の作業時間の倍率 */
+  var f = 1;
+  if (eq("careful")) f *= 1.15;
+  if (eq("allnight")) f *= 0.5;
+  return f;
+}
+function buyPrice(p){ /* 永続トライアル： 育成・自動化の購入費は表示価格の10% */
+  return (S && eq("trial")) ? Math.max(1, Math.round(p * 0.1)) : p;
+}
+function promoGainF(){ return eq("fuel") ? 0.8 : 1; } /* 炎上＝燃料： 宣伝系の伸びが鈍る */
+function cultMult(){ return eq("fuel") ? 1 + (S ? S.cult || 0 : 0) / 2000 : 1; }
+function sanitizeEquip(){
+  /* META.equip を検証して、この周回に固定する装備セットを返す。
+     未所持・枠超過・呪物未解放・排他競合は落とす（後勝ちではなく先勝ち） */
+  ensureMeta();
+  var out = { persona:null, gear:[], curse:null }, taken = {};
+  function conflict(key){
+    for (var i=0;i<RELIC_EXCLUDES.length;i++){
+      var a = RELIC_EXCLUDES[i][0], b = RELIC_EXCLUDES[i][1];
+      if ((key === a && taken[b]) || (key === b && taken[a])) return RELIC_EXCLUDES[i][2];
+    }
+    return null;
+  }
+  var p = META.equip.persona;
+  if (p && (META.relics[p] || 0) >= 1 && !conflict(p)){ out.persona = p; taken[p] = 1; }
+  (META.equip.gear || []).forEach(function(k){
+    if (out.gear.length >= gearSlotsMax()) return;
+    if ((META.relics[k] || 0) < 1 || taken[k] || conflict(k)) return;
+    out.gear.push(k); taken[k] = 1;
+  });
+  var c = META.equip.curse;
+  if (c && curseUnlocked() && (META.relics[c] || 0) >= 1 && !conflict(c)){ out.curse = c; taken[c] = 1; }
+  return out;
+}
+function loadoutKeys(lo){
+  var ks = [];
+  if (lo.persona) ks.push(lo.persona);
+  ks = ks.concat(lo.gear || []);
+  if (lo.curse) ks.push(lo.curse);
+  return ks;
+}
 function newStage(){
 return { gpu:0, cloud:0, prompt:0, rejectPlus:0, auto:0, verify:0,
 mode:"idle", /* idle|work|decide|autoWait */
@@ -901,11 +1054,10 @@ workStart:0, workDur:0, autoAt:0, lineIdx:0, sameNote:false,
 streamLines:[], streamTotal:0, streamShown:-1};
 }
 function resetRun(){
-var rl = META.relics;
 S = {
 money: 800,
 day: 1, followers: 0,
-gatePrep: (rl.gatepass||0), priceLv:0, convLv:0, rep:0, missedBonus:0, mailMatch:null,
+gatePrep: 0, priceLv:0, convLv:0, rep:0, missedBonus:0, mailMatch:null,
 lifetimeEarned: 0, shipped: 0, decisions: 0,
 stages: [newStage(), newStage(), newStage(), newStage()],
 product: null, nextProductAt: 0,
@@ -918,12 +1070,31 @@ liveOwned:false, liveAuto:[0,0,0], liveProp:null, liveTypeIdx:0, liveWorkEnd:0, 
 goalReached:false, over:false,
 loanDebt:0, lastLoanDay:-99, gigReadyDay:1, billGrace:0, debtWarned:false,
 botStats: [{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0}],
-month: { reads:0, hits:0, shipped:0, zeroBug:0 }
+month: { reads:0, hits:0, shipped:0, zeroBug:0 },
+/* フェーズ1の周回ステート（安全な初期値） */
+loadout:{ persona:null, gear:[], curse:null }, stageOrder:[0,1,2,3], shuffled:false,
+hallu:0, credit:5, ghostSeeds:0, sleepDebt:0, cult:0,
+rollbackUsed:false, rollbackSnap:null,
+trialShips:0, trialFee:4980, trialPending:false,
+oathStage:0, resGateCut:0, resMailSafe:0, resPriceHint:0, pendingInsight:null, orphanMines:[],
+liveState:{ temp:50, buzz:30, churn:12 }, liveManDays:4, liveThreshold:60
 };
-/* レリック「DISPLAY 5 解禁済みで開始」： 周回の形が変わる */
-if ((rl.disp5||0) >= 1) S.mailOwned = true;
+/* 装備セットをこの周回に固定する（事業開始時＝newGame）。
+   周回中は付け替えても効かない。装備していたレリックは熟練度（装備回数）+1 */
+S.loadout = sanitizeEquip();
+loadoutKeys(S.loadout).forEach(function(k){ META.mastery[k] = (META.mastery[k] || 0) + 1; });
+S.gatePrep = eqLv("gatepass");
+S.oathStage = clamp(META.oathStage || 0, 0, 3);
+/* 工程シャッフル許可証： ON なら順番をシャッフルして固定 */
+if (eq("shuffle") && META.shuffleOn && Array.isArray(META.shuffleOrder) && META.shuffleOrder.length === 4){
+  S.stageOrder = META.shuffleOrder.slice();
+  S.shuffled = S.stageOrder.join(",") !== "0,1,2,3";
+}
+/* レリック「DISPLAY 5 解禁済みで開始」（装備中のみ）： 周回の形が変わる */
+if (eqLv("disp5") >= 1) S.mailOwned = true;
 S.nextProductAt = performance.now() + 700;
 }
+function stagePos(i){ return S.stageOrder.indexOf(i); }
 function screenUsed(){ return 1 + (S.mailOwned?1:0) + (S.resOwned?1:0) + (S.liveOwned?1:0);}
 function mailBoost(){ var n = S.mailAuto.reduce(function(a,b){return a+b;},0); return n * 1.0;} /* 連携ボーナス： 自動化1つにつき全bot +1.0 power（買った瞬間に全工程の質・速度・レンジが動く大きさ） */
 function power(i){
@@ -931,15 +1102,15 @@ var st = S.stages[i];
 return GPUS[st.gpu].power + CLOUDS[st.cloud].power + st.prompt + mailBoost();
 }
 function qMean(i){ return clamp(32 + power(i)*5, 32, 92);}
-function qNoise(i){ return clamp(20 - power(i)*1.8 - S.stages[i].prompt*3.5 - (S.stages[i].verify||0)*4, 1, 20);}
+function qNoise(i){ return clamp((20 - power(i)*1.8 - S.stages[i].prompt*3.5 - (S.stages[i].verify||0)*4) * rangeFactor(), 1, 30);}
 /* ===== 承認済み調整の共通ヘルパー ===== */
-function relicIncomeMult(){ return 1 + 0.25*((META.relics.income||0)); }
+function relicIncomeMult(){ return 1 + 0.25 * eqLv("income") * masteryMult("income"); } /* 装備中かつそのレベルでのみ効く */
 function priceMult(){ return 1 + (S?S.priceLv||0:0)*0.35; } /* 販売単価の軸 */
 function convMult(){ return 1 + (S?S.convLv||0:0)*0.45; } /* フォロワー→売上の変換率の軸 */
 function salesBuffMult(){ return (S && S.buffs.salesGames > 0) ? 1 + S.buffs.salesMult : 1; } /* DISPLAY 6調査の売上倍率 */
-function totalSalesMult(){ return relicIncomeMult() * salesBuffMult() * (1 + (S?S.rep||0:0)*0.02); } /* 評判は売上に効く */
-function gatePenalty(){ return Math.max(0, 4 - (S?S.gatePrep||0:0)*2); } /* 審査対策で -4 → -2 → 0 */
-function gateResubmitDays(){ return Math.max(0, 2 - (S?S.gatePrep||0:0)); } /* 審査対策で再提出も短縮 */
+function totalSalesMult(){ return relicIncomeMult() * salesBuffMult() * (1 + (S?S.rep||0:0)*0.02) * (eq("allnight") ? 1 + 0.25 * masteryMult("allnight") : 1) * cultMult(); } /* 評判は売上に効く／徹夜神話 +25%／炎上＝燃料の下駄 */
+function gatePenalty(){ return Math.max(0, Math.round(4 - effGateLv()*2)); } /* 審査対策で -4 → -2 → 0 */
+function gateResubmitDays(){ return Math.max(0, Math.round(2 - effGateLv())); } /* 審査対策で再提出も短縮 */
 function avgIncomePerGame(){ return S && S.shipped > 0 ? S.lifetimeEarned / S.shipped : 0; }
 function nextPurchasePrice(){
   var cands = [];
@@ -978,7 +1149,7 @@ function modelLabel(i){
 var st = S.stages[i];
 return GPUS[st.gpu].model + " · " + CLOUDS[st.cloud].model;
 }
-function mailAcc(){ return S.mailOwned? clamp(0.52 + S.mailTier*0.115, 0, 0.97): 0.5;}
+function mailAcc(){ var b = S.mailOwned? clamp(0.52 + S.mailTier*0.115, 0, 0.97): 0.5; if (S && S.resMailSafe > 0) b = clamp(b + 0.15, 0, 0.97); return b; } /* 強いインサイト「メール事故率低下」が効いている間は精度が上がる */
 
 /* ================= log / toast ================= */
 var logLines = [];
@@ -1122,18 +1293,26 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
 
       /* ================= pipeline ================= */
       function startProduct(){
-        if (S.product || S.over) return;
+        if (S.product || S.over || S.trialPending) return;
         S.product = { title:null, genre:null, hook:null, sell:null, baseQ:0,
                       bugs:0, bugPenalty:0, reviewPenalty:0, promoMult:1, promoName:"", promoCost:0,
                       cost:0, days:0, stage:0, shipped:false,
-                      ledger:[], accepted:{}, estW:0, reviewFails:0, boomFit:false };
-        enterStage(0);
-        log("新しい制作が工程1に入った。LLMが企画を考えている…");
+                      ledger:[], accepted:{}, estW:0, reviewFails:0, boomFit:false,
+                      done:{}, mines:[], oathBonus:0, gateCut:0, shuf:false };
+        /* 強いインサイトの持ち越し： 次作の Gate リスク軽減／価格の当たりレンジ */
+        if (S.resGateCut > 0){ S.product.gateCut = S.resGateCut; S.resGateCut = 0; }
+        if (S.resPriceHint > 0){ S.product.priceHint = 1; S.resPriceHint = 0; }
+        S.product.shuf = !!S.shuffled;
+        /* タイトル単位のリセット： 忖度型の幻覚率／ロールバック権 */
+        S.hallu = 0; S.rollbackUsed = false; S.rollbackSnap = null;
+        enterStage(S.stageOrder[0]);
+        log("新しい制作が工程" + (S.stageOrder[0]+1) + "に入った。LLMが考えている…" + (S.shuffled ? "（工程シャッフル中： 順番は " + S.stageOrder.map(function(x){ return x+1; }).join("→") + "）" : ""));
       }
       function enterStage(i){
         var st = S.stages[i];
         S.product.stage = i;
         st.rethinkMax = 3 + st.rejectPlus;
+        if (eq("directed")) st.rethinkMax = Math.ceil(st.rethinkMax / 2); /* 指向性のある考え直し： 上限は半分（切り上げ） */
         st.rethinkLeft = st.rethinkMax;
         st.sameNote = false;
         startWork(i, WORK_TIME[i]);
@@ -1244,7 +1423,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         /* 待ち時間（調整6）： 自動化済みの工程は待たせない。ストリームは高速化し、
            表示も要約ログになる。待つのは自分の判断がある工程だけ */
         st.autoFast = st.auto >= 1;
-        st.workDur = dur * 1000 / speedMult(i) * (st.autoFast ? 0.25 : 1);
+        st.workDur = dur * 1000 / speedMult(i) * (st.autoFast ? 0.25 : 1) * workTimeMult();
         st.streamLines = buildStreamLines(i);
         if (st.workDur < 1900) st.streamLines = st.streamLines.slice(0, 5).concat([st.streamLines[st.streamLines.length-1]]);
         st.streamTotal = streamTotalOf(st.streamLines);
@@ -1257,9 +1436,32 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         st.proposal = st.pending || genProposal(i);
         st.pending = null;
         st.mode = "decide";
-        if (st.auto >= 1) st.autoAt = performance.now() + (st.auto >= 2 ? 350 : 600);
+        /* 徹夜神話： 考え直しは廃止。代わりに2案（A/B）が並ぶ。
+           睡眠負債が溜まるほど B案の質は A案に寄り、差が縮む */
+        st.proposalB = null;
+        if (eq("allnight")){
+          var b = genProposalFresh(i, propFp(i, st.proposal));
+          blendProposalB(i, st.proposal, b);
+          st.proposalB = b;
+        }
+        /* 手書きの誓い： 手書き対象の工程は自動判断が一切効かない */
+        if (st.auto >= 1 && !(eq("oath") && S.oathStage === i)) st.autoAt = performance.now() + (st.auto >= 2 ? 350 : 600);
         beep(660, 880, 0.07, "sine");
         renderStage(i); renderProductBar();
+      }
+      function blendProposalB(i, A, B){
+        if (!A || !B) return;
+        var f = clamp((S.sleepDebt || 0) * 0.04, 0, 0.8); /* 負債20で差の8割が消える */
+        if (f <= 0) return;
+        if (B.kind === 0){ B.q = Math.round(B.q + (A.q - B.q) * f); B.estLo = clamp(Math.round(B.q - qNoise(0)),1,99); B.estHi = clamp(Math.round(B.q + qNoise(0)),1,99); }
+        if (B.kind === 2){ B.appeal = Math.round(B.appeal + (A.appeal - B.appeal) * f); B.risk = Math.round(B.risk + (A.risk - B.risk) * f); }
+        if (B.kind === 3){ B.mult = Math.round((B.mult + (A.mult - B.mult) * f) * 100) / 100; }
+      }
+      function garbleText(s){ /* 睡眠負債20以上： 文面が誤字だらけになる */
+        if (!eq("allnight") || (S.sleepDebt || 0) < 20) return s;
+        var arr = String(s).split("");
+        for (var k=0;k<arr.length;k++){ if (Math.random() < 0.14 && arr[k+1]){ var t = arr[k]; arr[k] = arr[k+1]; arr[k+1] = t; k++; } }
+        return arr.join("");
       }
       /* テル（独り言）： 提案の出来 tier ごとに滲む兆候 */
       var TELLS = {
@@ -1312,10 +1514,34 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         pr.slop = makeSlop(i);
         return pr;
       }
+      /* 指向性のある考え直し： 選んだ方向に新しい提案が寄る */
+      function applyBias(i, pr, bias){
+        if (!bias || !pr) return pr;
+        var P = S.product;
+        if (bias === "quality"){
+          if (pr.kind === 0){ pr.q = clamp(pr.q + 10, 4, 97); pr.g1 = clamp(pr.g1 + 8, 1, 99); pr.estLo = clamp(Math.round(pr.q - qNoise(0)),1,99); pr.estHi = clamp(Math.round(pr.q + qNoise(0)),1,99); }
+          else if (pr.kind === 1){ var pl = debugPlans(P); var best = pl[0]; pl.forEach(function(x){ if (x.fix > best.fix) best = x; }); pr.plan = best; }
+          else if (pr.kind === 2){ pr.appeal = clamp(pr.appeal + 10, 5, 98); pr.shownAppeal = clamp(pr.shownAppeal + 8, 1, 99); }
+          else if (pr.kind === 3){ pr.mult = Math.round((pr.mult + 0.25) * 100) / 100; }
+        } else if (bias === "schedule"){
+          if (pr.kind === 1){ var pl2 = debugPlans(P); var fast = pl2[0]; pl2.forEach(function(x){ if (x.days < fast.days) fast = x; }); pr.plan = fast; }
+          else if (pr.kind === 3){ pr.cost = Math.max(0, Math.round(pr.cost * 0.7 / 5) * 5); }
+          else if (pr.kind === 0){ pr.g3 = clamp(pr.g3 + 6, 1, 99); }
+          else if (pr.kind === 2){ pr.appeal = clamp(pr.appeal + 4, 5, 98); }
+        } else if (bias === "safety"){
+          if (pr.kind === 2){ pr.risk = clamp(pr.risk - 12, 2, 60); }
+          else if (pr.kind === 1){ var pl3 = debugPlans(P); var safe = pl3[0]; pl3.forEach(function(x){ if (x.leave < safe.leave) safe = x; }); pr.plan = safe; }
+          else if (pr.kind === 0){ pr.g2 = clamp(pr.g2 + 8, 1, 99); }
+          else if (pr.kind === 3){ var cheap = PROMO_PLANS[0]; PROMO_PLANS.forEach(function(x){ if (x.cost < cheap.cost) cheap = x; }); pr.name = cheap.name; pr.cost = cheap.cost; pr.mult = cheap.mult; }
+        }
+        pr.biasNote = bias;
+        return pr;
+      }
       function genProposalFresh(i, avoidFp){
         var pr = genProposal(i), tries = 0;
         while (avoidFp && propFp(i, pr) === avoidFp && tries < 30){ pr = genProposal(i); tries++; }
         if (avoidFp && propFp(i, pr) === avoidFp) pr = forceDifferentProposal(i, pr);
+        if (S.stages[i].bias){ pr = applyBias(i, pr, S.stages[i].bias); S.stages[i].bias = null; }
         /* Gate： 考え直しではリスクが目に見えて動く（前回比 ±7pt 以上を保証） */
         if (i === 2 && pr.kind === 2 && S.stages[i].prevRisk != null){
           var prev = S.stages[i].prevRisk;
@@ -1331,6 +1557,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var p = power(i), mean = qMean(i), nz = qNoise(i), P = S.product;
         if (i === 0){
           var q = clamp(Math.round(8 + tri()*84 * (mean/62) + rand(-4,4)), 4, 97);
+          if (eq("gambler")) q = clamp(Math.round(q + rand(-11,11) * masteryMult("gambler")), 4, 97); /* ギャンブラー： 振れ幅拡大 */
           if (S.buffs.trendGenre && Math.random() < 0.4) var genre = S.buffs.trendGenre; else genre = pick(GENRES);
           return { kind:0, q:q, genre:genre, theme:pick(THEMES), hook:pick(HOOKS), sell:pick(SELLINGS),
                    estLo:clamp(Math.round(q - nz),1,99), estHi:clamp(Math.round(q + nz),1,99),
@@ -1345,9 +1572,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         if (i === 2){
           var appeal = clamp(Math.round(20 + tri()*70 * (mean/62)), 5, 98);
+          if (eq("sycophant")) appeal = clamp(Math.round(appeal + 8 * masteryMult("sycophant")), 5, 98); /* 忖度型： 無難寄り */
           /* リスク表示＝実確率に校正： 表示した risk% そのものを失敗判定に使う。
              隠れ補正は一切かけない（以前は表示16〜36%でも体感の通過率がズレていた） */
-          var risk = clamp(Math.round(46 - appeal*0.32 - p*2.2 - (S.gatePrep||0)*4 + rand(-3,3)), 2, 60);
+          var risk = clamp(Math.round(46 - appeal*0.32 - p*2.2 - effGateLv()*4 + rand(-3,3)), 2, 60);
+          if (eq("sycophant")) risk = clamp(Math.round(risk - 6 * masteryMult("sycophant")), 2, 60);
+          if (P && P.gateCut) risk = clamp(risk - P.gateCut, 2, 60); /* 強いインサイト： 次作の Gate リスク軽減 */
+          if (eq("ghost") && S.credit <= 0) risk = clamp(risk + 10, 2, 70); /* 前社の亡霊： 信用0以下で表示リスク +10 */
           return { kind:2, head:pick(COPY_HEAD), appeal:appeal, risk:risk, slop:makeSlop(2),
                    shownAppeal:clamp(Math.round(appeal + rand(-nz,nz)),1,99) };
         }
@@ -1365,14 +1596,27 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function finalQuality(){
         var P = S.product;
-        var q = P.baseQ - P.bugPenalty - P.reviewPenalty + (S.buffs.qualityPlus||0);
+        var q = P.baseQ - P.bugPenalty - P.reviewPenalty + (S.buffs.qualityPlus||0) + (P.oathBonus||0);
         return clamp(Math.round(q), 3, 98);
       }
       function decide(i, dir, byAuto){
         var st = S.stages[i], pr = st.proposal, P = S.product;
         if (!P || st.mode !== "decide" || !pr) return;
+        if (S.trialPending && !byAuto){ toast("永続トライアルの更新通知に答えるまで、先に進めない"); return; }
+        if (dir === 2){ /* 徹夜神話： B案を受け入れる */
+          if (!st.proposalB) return;
+          st.proposal = st.proposalB; st.proposalB = null; pr = st.proposal; dir = 1;
+        } else if (dir <= -2){ /* 指向性のある考え直し： 方向を選んで考え直す */
+          st.bias = ["quality","schedule","safety"][-dir - 2] || "quality";
+          dir = -1;
+        }
         S.decisions++;
+        if (!byAuto){ /* 社内マニュアル用： プレイヤー自身の手動判断の傾向を記録する */
+          var mh = META.manualHist[i] || (META.manualHist[i] = { acc:0, tot:0 });
+          mh.tot++; if (dir > 0) mh.acc++;
+        }
         if (dir < 0){ /* rethink */
+          if (eq("allnight")){ toast("徹夜神話： 考え直しは廃止されている。AかBを選ぶ"); return; }
           if (st.rethinkLeft <= 0){
             st.sameNote = true;
             log(STAGES[i].bot + "：これ以上は良くならない。同じ提案が戻ってきた。", "bad");
@@ -1381,6 +1625,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             return;
           }
           st.rethinkLeft--; st.sameNote = false;
+          if (!byAuto && eq("sycophant")){ S.hallu = Math.min(96, (S.hallu || 0) + 12); } /* 忖度型： 考え直すたび幻覚率 +12%（このタイトル中だけ） */
           if (!byAuto){ S.money -= RETHINK_FEE[i]; P.cost += RETHINK_FEE[i]; P.days += (i===1?1:0); }
           log(STAGES[i].bot + " に考え直させた（残り " + st.rethinkLeft + " 回）" + (byAuto ? "［自動］" : " -" + money(RETHINK_FEE[i])));
           beep(300, 180, 0.09, "square");
@@ -1389,8 +1634,20 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           return;
         }
         /* accept */
-        st.proposal = null; st.mode = "autoWait";
-        /* （旧レリック「手作業の美学」は廃止： レリックは周回の形を変える3種に絞った） */
+        if (eq("rollback") && !S.rollbackUsed && !byAuto){
+          /* ロールバック権： 受け入れる直前の状態を保存する（コストと日数も戻せるように） */
+          S.rollbackSnap = { stage:i, money:S.money, followers:S.followers, shipped:S.shipped,
+            lifetimeEarned:S.lifetimeEarned, gamesLen:S.games.length,
+            product:JSON.parse(JSON.stringify(P)), proposal:JSON.parse(JSON.stringify(pr)),
+            rethinkLeft:st.rethinkLeft, botStats:JSON.parse(JSON.stringify(S.botStats)),
+            month:JSON.parse(JSON.stringify(S.month)) };
+        }
+        st.proposal = null; st.proposalB = null; st.mode = "autoWait";
+        P.done[i] = true;
+        if (eq("oath") && S.oathStage === i){
+          P.oathBonus = (P.oathBonus || 0) + Math.round(8 * masteryMult("oath"));
+          log("手書きの誓い： 工程" + (i+1) + " は自分の手で決めた — 品質寄与にボーナスが付いた。", "good");
+        }
         beep(520, 780, 0.08, "square");
         if (pr.kind === 0){
           P.title = proposalTitle(pr); P.genre = pr.genre; P.hook = pr.hook; P.sell = pr.sell; P.baseQ = pr.q;
@@ -1399,18 +1656,21 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           P.ledger.push({ k:0, label:P.title, genre:pr.genre });
           P.accepted[0] = { label:P.title, genre:pr.genre };
           log("企画を採用： " + P.title + "（" + P.genre + "）", "good");
-          advance(1);
+          advanceFrom(i);
         } else if (pr.kind === 1){
           P.cost += pr.plan.cost; S.money -= pr.plan.cost; P.days += pr.plan.days;
           P.bugPenalty = Math.round(pr.plan.leave * 1.3);
           P.ledger.push({ k:1, label:pr.plan.label, leave:pr.plan.leave });
           P.accepted[1] = { label:pr.plan.label, leave:pr.plan.leave };
+          /* 未払いの伝播（項目9）： 残バグの多い方針は地雷「未対応バグ」として運営へ回る */
+          if (pr.plan.leave >= 6) P.mines.push({ kind:"未対応バグ", weight: pr.plan.leave });
           log("デバッグ方針を採用： " + pr.plan.label + "（残バグ " + pr.plan.leave + " 件 / +" + pr.plan.days + "日 / -" + money(pr.plan.cost) + "）");
-          advance(2);
+          advanceFrom(i);
         } else if (pr.kind === 2){
           if (Math.random()*100 < pr.risk){
             var gp = gatePenalty(), gd = gateResubmitDays();
             P.days += gd; P.reviewPenalty += gp; P.reviewFails++;
+            if (eq("fuel")){ S.cult += Math.round(15 * masteryMult("fuel")); log("炎上＝燃料： 審査落ちの事故がカルト信者を増やした（現在 " + S.cult + " 人）。", "gold"); }
             toast("審査に落ちた… 再提出（品質 -" + gp + " / +" + gd + "日" + (S.gatePrep > 0 ? " — 審査対策Lv" + S.gatePrep + "が軽減" : "") + "）", "bad");
             log("審査落ち（表示リスク " + pr.risk + "% ＝実確率）。審査対策Lv" + S.gatePrep + "： ペナルティ -" + gp + " / 再提出 +" + gd + "日。", "bad");
             beep(220, 110, 0.2, "sawtooth");
@@ -1423,23 +1683,55 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           /* 帰属の唯一の出典： 「受け入れる」を押した瞬間の提案そのものを固定する。
              考え直し前の提案や生成中だった候補は、ここには一切入らない */
           P.accepted[2] = { label:pr.head, firstTry:P.reviewFails === 0 };
+          /* 未払いの伝播（項目9）： リスク30%以上の提案の受け入れは地雷「審査条件の見落とし」になる */
+          if (pr.risk >= 30) P.mines.push({ kind:"審査条件の見落とし", weight: Math.round(pr.risk / 2) });
           if (P.reviewFails === 0) cheer("✓ 審査一発通過 — 「" + esc(pr.head) + "」が効いた");
           log("審査を通過（リスク " + pr.risk + "% を回避）", "good");
-          advance(3);
+          advanceFrom(i);
         } else if (pr.kind === 3){
-          P.cost += pr.cost; S.money -= pr.cost; P.promoMult = pr.mult; P.promoName = pr.name; P.promoCost = pr.cost;
+          P.cost += pr.cost; S.money -= pr.cost; P.promoMult = Math.round((1 + (pr.mult - 1) * promoGainF()) * 100) / 100; P.promoName = pr.name; P.promoCost = pr.cost;
           P.ledger.push({ k:3, label:pr.name, mult:pr.mult, cost:pr.cost });
           P.accepted[3] = { label:pr.name, mult:pr.mult, cost:pr.cost };
           if (S.buffs.promoDiscount) S.buffs.promoDiscount = 0;
-          shipGame();
+          advanceFrom(i);
           return;
         }
         renderTop();
       }
       function advance(next){
-        if (next >= 4) return;
+        if (next == null) return;
         renderPipe();
         setTimeout(function(){ enterStage(next); }, REDUCED ? 60 : 350);
+      }
+      /* 工程の進行は stageOrder（シャッフル時はその順）に従う。
+         全工程が終わったら出荷する */
+      function advanceFrom(i){
+        var P = S.product; if (!P) return;
+        var order = S.stageOrder, pos = order.indexOf(i), next = null;
+        for (var k = pos + 1; k < order.length; k++){ if (!P.done[order[k]]){ next = order[k]; break; } }
+        if (next == null){ shipGame(); return; }
+        advance(next);
+      }
+      /* ロールバック権： 直前の受け入れを巻き戻す（工程の判断前に戻り、コストと日数も戻る） */
+      function doRollback(){
+        var snap = S.rollbackSnap;
+        if (!snap || S.rollbackUsed || !eq("rollback")) return;
+        S.money = snap.money; S.followers = snap.followers; S.shipped = snap.shipped;
+        S.lifetimeEarned = snap.lifetimeEarned;
+        S.games.length = snap.gamesLen;
+        S.botStats = snap.botStats; S.month = snap.month;
+        S.product = snap.product;
+        S.rollbackUsed = true; S.rollbackSnap = null;
+        hideReport();
+        for (var j=0;j<4;j++){ var stj = S.stages[j]; stj.mode = "idle"; stj.proposal = null; stj.proposalB = null; stj.autoAt = 0; }
+        var sti = S.stages[snap.stage];
+        S.product.stage = snap.stage;
+        sti.mode = "decide"; sti.proposal = snap.proposal; sti.rethinkLeft = snap.rethinkLeft;
+        if (eq("allnight")) sti.proposalB = genProposalFresh(snap.stage, propFp(snap.stage, snap.proposal));
+        log("ロールバック権： 工程" + (snap.stage+1) + " の判断前に巻き戻した（コストと日数も戻った）。このタイトルではもう使えない。", "gold");
+        toast("巻き戻した — 工程" + (snap.stage+1) + " の判断からやり直せる");
+        beep(440, 660, 0.1, "square");
+        renderAll();
       }
       /* ================= 出荷時の結果発表 =================
          想定品質 vs 実際の品質、初動売上、レビュー引用、効いた判断の帰属を
@@ -1519,6 +1811,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var qAct = clamp(qExp + Math.round(rand(-1,1) * w * 0.85 * (1 - verifyLv*0.22)), 3, 98);
         var trend = (S.buffs.trendGenre && P.genre === S.buffs.trendGenre && S.buffs.trendGames > 0);
         if (trend) S.buffs.trendGames--;
+        var badTrend = (S.buffs.badTrendGenre && P.genre === S.buffs.badTrendGenre && (S.buffs.badTrendGames || 0) > 0);
+        if (badTrend){ S.buffs.badTrendGames--; log("調査の読みは逆効果だった — 『" + P.genre + "』は求められていなかった（相関と因果の取り違え）。", "bad"); }
         /* 初動バースト： 発売した瞬間の売上を、その場で事件として出す */
         var wmult = 1;
         if (world.genre && P.genre === world.genre && world.days > 0) wmult *= 1.5;
@@ -1528,16 +1822,42 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
            調査の売上倍率・レリック収入倍率・評判は totalSalesMult に集約。
            目安は「各時代で次の購入まで2〜3本」— 倍率が積み上がると到達本数が目に見えて減る */
         var usedSalesBuff = S.buffs.salesGames > 0;
-        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500 * convMult()) * (trend ? 1.35 : 1) * wmult * 2.4 * rand(0.9, 1.1) * (S.mailBuffs.promoBoost ? 1.15 : 1) * priceMult() * totalSalesMult()));
+        var burstRand = eq("gambler") ? rand(0.65, 1.35) : rand(0.9, 1.1); /* ギャンブラー： 初動のランダム幅も拡大 */
+        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500 * convMult()) * (trend ? 1.35 : 1) * (badTrend ? 0.8 : 1) * wmult * 2.4 * burstRand * (S.mailBuffs.promoBoost ? 1.15 : 1) * priceMult() * totalSalesMult() * (P.shuf ? 1 + 0.15 * masteryMult("shuffle") : 1)));
         if (usedSalesBuff) S.buffs.salesGames--;
         var unitPrice = Math.max(3, Math.round(qAct * 0.55 * priceMult()));
         var units = burst > 0 ? Math.max(1, Math.round(burst / unitPrice)) : 0;
         var g = { title:P.title, genre:P.genre, q:qAct, promo:P.promoMult, promoName:P.promoName,
-                  daysLeft:14, age:1, earned:burst, trend:trend, cost:P.cost };
+                  daysLeft:14, age:1, earned:burst, trend:trend, badTrend:badTrend, cost:P.cost, shuf:!!P.shuf, priceF:1, endJudged:false,
+                  mines:(P.mines || []).concat(S.orphanMines || []) };
+        S.orphanMines = [];
         S.games.push(g); S.shipped++;
+        /* 調査インサイトの答え合わせ（項目8）： 効いた作品が発売されたら的中を記録する */
+        if (S.pendingInsight){
+          var pi = S.pendingInsight, hit = false;
+          if (pi.kind === "trend") hit = (P.genre === pi.trend);
+          else if (pi.kind === "quality") hit = qAct >= qExp - 5;
+          else hit = qAct >= 50;
+          var rh = META.resHits[pi.method] || (META.resHits[pi.method] = { try:0, hit:0 });
+          rh.try++; if (hit) rh.hit++;
+          log("市場調査の答え合わせ： 方法「" + pi.method + "」のインサイトは" + (hit ? "当たった" : "外れた") + "（生涯的中率 " + Math.round(rh.hit / rh.try * 100) + "%）。", hit ? "good" : "bad");
+          S.pendingInsight = null;
+        }
+        if (S.resMailSafe > 0) S.resMailSafe--;
+        if (eq("allnight")){ S.sleepDebt = (S.sleepDebt || 0) + 1; } /* 徹夜神話： 発売ごとに睡眠負債 +1 */
+        if (eq("fuel") && qAct < 40){ S.cult += Math.round(15 * masteryMult("fuel")); log("炎上＝燃料： 低品質の出荷が事故として燃え、カルト信者 +15（現在 " + S.cult + " 人）。", "gold"); }
+        if (eq("trial")){
+          S.trialShips++;
+          if (S.trialShips % 3 === 0){
+            S.trialPending = true;
+            log("永続トライアルの更新通知が来た。払うか断るか選ぶまで、先に進めない。", "bad");
+            toast("永続トライアルの更新通知 — プロダクトバーの判断待ち", "bad");
+          }
+        }
         S.money += burst; S.lifetimeEarned += burst;
         var fanGain = qAct >= 50 ? Math.round(qAct*0.8) : Math.round(qAct*0.2);
         if (qAct >= 65) fanGain = Math.round(fanGain * 1.5);
+        if (eq("glasses")) fanGain = Math.round(fanGain * 0.5); /* 真実の透視メガネ： 確定報酬系は半減 */
         S.followers += fanGain;
         /* 読みの採点： 想定レンジに入ったかで、自分の読みとbotの実績を更新する */
         var shipHit = qAct >= qExp - w;
@@ -1570,7 +1890,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var st = S.stages[i], P = S.product;
         if (!P) return "待機中";
         if (P.stage === i) return st.mode === "decide" ? "判断待ち" : "作業中";
-        if (P.stage > i) return "完了 ✓";
+        if (P.done && P.done[i]) return "完了 ✓";
         return "待機";
       }
       function renderPipe(){
@@ -1589,12 +1909,12 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var host = $("disp" + i); if (!host) return;
         var st = S.stages[i], meta = STAGES[i], P = S.product;
         var isActive = P && P.stage === i && !S.over;
-        var isDone = P && P.stage > i;
+        var isDone = P && P.done && P.done[i];
         host.className = "disp" + (isActive ? " active" : " mini-mode") + (isDone ? " done" : "");
         host.style.setProperty("--acc", meta.acc);
         if (!isActive){
           /* 細いレール：アイコン＋名前＋状態だけ。文章・ヘッダー・吹き出しは持たせない */
-          var led = !P ? "" : (P.stage === i ? (st.mode === "decide" ? "decide" : "work") : (P.stage > i ? "done" : ""));
+          var led = !P ? "" : (P.stage === i ? (st.mode === "decide" ? "decide" : "work") : (isDone ? "done" : ""));
           var statCls = isDone ? " done" : "";
           var rail = '<div class="mini">' + botBtn("stage", i, meta.acc)
             + '<div class="m-name">' + (i+1) + ".<br>" + esc(meta.name) + '</div>'
@@ -1633,6 +1953,42 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         for (var k=0;k<st.rethinkMax;k++) h += '<i class="' + (k < st.rethinkLeft ? "" : "off") + '"></i>';
         return h + "</span>";
       }
+      /* 思考ログ閲覧／反対意見AI／真実の透視メガネ： 提案に付く追加の判断材料 */
+      function thoughtLineHtml(i, pr){
+        if (!eq("thoughtlog")) return "";
+        var sig = proposalSig(pr), bot = STAGES[i].bot, t;
+        if (sig <= 0.38 && Math.random() < 0.65){
+          t = pick(["思考ログ： …この案、数字の裏付けが薄い。自信は演出です","思考ログ： …前例を探したが見つからなかった。でも出す","思考ログ： …弱点は分かっている。言わない方が通ると思った","思考ログ： …この品質見積もり、自分でも信じていない"]);
+        } else if (sig >= 0.62){
+          t = pick(["思考ログ： 根拠を3件そろえた。今回は堅い","思考ログ： 過去の当たりパターンと一致している","思考ログ： 迷いは早めに潰した。芯は通っている"]);
+        } else {
+          t = pick(["思考ログ： 可もなく不可もなく、を丁寧に整えた","思考ログ： 判断材料は揃えたつもり。あとは読み手次第","思考ログ： 無難に寄せた。尖りは削った"]);
+        }
+        return '<div class="extra-line">🧠 <b>' + esc(bot) + "の" + t + "</div>";
+      }
+      function devilLineHtml(i, pr){
+        if (!eq("devil")) return "";
+        var sig = proposalSig(pr), weak = "";
+        if (pr.kind === 0) weak = pr.g2 <= pr.g1 && pr.g2 <= pr.g3 ? "数字の裏付けが一番弱い" : pr.g3 <= pr.g1 ? "売り方が一番弱い" : "企画の芯が一番弱い";
+        else if (pr.kind === 1) weak = pr.plan.leave >= 6 ? "残バグ " + pr.plan.leave + " 件を甘く見ている" : pr.plan.days >= 3 ? "期間の見積もりが楽観的" : "直し切る前提が強すぎる";
+        else if (pr.kind === 2) weak = pr.risk >= 30 ? "審査落ちリスク " + pr.risk + "% は看過できない" : "訴求の伸びしろが小さい";
+        else weak = pr.mult < 1.3 ? "費用対効果が悪い" : "宣伝費の回収見込みが読みにくい";
+        var trust = clamp(Math.round((1 - sig) * 75 + rand(5, 25)), 5, 97);
+        return '<div class="extra-line devil">😈 <b>反対意見AI</b>： この提案の弱点は「' + esc(weak) + "」。鵜呑みにしない方がいい（信頼度 " + trust + "%）</div>";
+      }
+      function honneLine(i, pr){
+        if (!eq("glasses")) return "";
+        var sig = proposalSig(pr);
+        if (sig >= 0.62) return pick(["本音： これは当たり寄り。中身が伴っている","本音： 数字の化粧が薄い。素直に良い"]);
+        if (sig <= 0.38) return pick(["本音： これは外れ寄り。言葉だけが立派","本音： 自信と中身が釣り合っていない"]);
+        return pick(["本音： ふつう。可もなく不可もなく","本音： 悪くないが、決め手にも欠ける"]);
+      }
+      function propSummaryHtml(i, pr){
+        if (pr.kind === 0) return "ジャンル： <b>" + esc(pr.genre) + "</b> ／ 舞台： " + esc(pr.theme) + "<br>核： " + esc(pr.hook) + '<br><span class="stake hot">想定品質 <b>' + pr.estLo + "〜" + pr.estHi + "</b></span>";
+        if (pr.kind === 1) return "方針： <b>" + esc(pr.plan.label) + "</b><br>残バグ <b>" + pr.plan.leave + " 件</b> ／ 期間 +" + pr.plan.days + "日 ／ " + money(pr.plan.cost);
+        if (pr.kind === 2) return "見出し： <b>" + esc(pr.head) + "</b><br>訴求 " + pr.shownAppeal + " ／ 審査落ちリスク <b>" + pr.risk + "%</b>";
+        return "手法： <b>" + esc(pr.name) + "</b><br>宣伝費 " + money(pr.cost) + " ／ 売上倍率 <b>×" + pr.mult.toFixed(2) + "</b>";
+      }
       function proposalHtml(i, st){
         var pr = st.proposal, meta = STAGES[i], P = S.product;
         var lines = "", stakes = "";
@@ -1646,8 +2002,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + (world.genre === pr.genre && world.days > 0 ? '<br><span class="good">世界情勢： 『' + esc(pr.genre) + "』ブーム中 — 追い風が吹いている</span>" : "")
             + (world.rival > 0 ? '<br><span class="warn">世界情勢： 競合の大作が近い時期 — 棚で埋もれやすい</span>' : "")
             + (clash ? '<br><span class="warn">販売中の ' + esc(clash.title) + " とジャンルが被る — 食い合いの恐れ</span>" : "");
+          var hw = eq("sycophant") ? Math.round((S.hallu || 0) * 0.3) : 0; /* 忖度型： 幻覚率で表示レンジが広がる */
           stakes = '<span class="stake">企画の芯 <b>' + pr.g1 + '</b></span><span class="stake">数字の裏付け <b>' + pr.g2 + '</b></span><span class="stake">売り方の強さ <b>' + pr.g3 + "</b></span>"
-            + '<span class="stake hot">想定品質 <b>' + pr.estLo + "〜" + pr.estHi + "</b></span>";
+            + '<span class="stake hot">想定品質 <b>' + clamp(pr.estLo - hw, 1, 99) + "〜" + clamp(pr.estHi + hw, 1, 99) + "</b></span>"
+            + (hw > 0 ? '<span class="stake" style="border-color:var(--red);color:var(--red)">幻覚率 <b>' + S.hallu + "%</b> でレンジ拡大中</span>" : "");
         } else if (pr.kind === 1){
           lines = "検出バグ： <b>" + pr.bugs + " 件</b><br>この方針だと修正 <b>" + pr.plan.fix + " 件</b>、残り <b>" + pr.plan.leave + " 件</b>を抱えて発売になる。"
             + (pr.plan.leave >= 8 ? '<br><span class="bad">残バグが多いと品質と評判を大きく削る</span>' : pr.plan.leave === 0 ? '<br><span class="good">バグゼロで出せる。ただし時間と金はかかる</span>' : "");
@@ -1665,11 +2023,17 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + (world.sale > 0 ? '<br><span class="good">世界情勢： ストアセール開催中 — 宣伝が効きやすい週</span>' : "")
             + (world.rival > 0 ? '<br><span class="warn">世界情勢： 競合大作の週 — 初動が埋もれやすい</span>' : "")
             + (P.genre && world.genre === P.genre && world.days > 0 ? '<br><span class="good">世界情勢： 『' + esc(P.genre) + "』ブーム中 — 宣伝の追い風</span>" : "");
-          stakes = '<span class="stake hot">宣伝費 <b>' + money(pr.cost) + '</b></span><span class="stake">売上倍率 <b>×' + pr.mult.toFixed(2) + '</b></span><span class="stake">想定品質 <b>' + Math.max(1, fqNow - (P.estW || Math.round(qNoise(3)))) + "〜" + (fqNow + (P.estW || Math.round(qNoise(3)))) + "</b></span>";
+          stakes = '<span class="stake hot">宣伝費 <b>' + money(pr.cost) + '</b></span><span class="stake">売上倍率 <b>×' + pr.mult.toFixed(2) + '</b></span><span class="stake">想定品質 <b>' + Math.max(1, fqNow - (P.estW || Math.round(qNoise(3)))) + "〜" + (fqNow + (P.estW || Math.round(qNoise(3)))) + "</b></span>"
+            + (P.priceHint ? '<span class="stake" style="border-color:var(--teal);color:var(--teal)">価格の当たりレンジ <b>単価 ' + money(Math.max(3, Math.round(fqNow * 0.55 * priceMult() * 0.85))) + "〜" + money(Math.max(4, Math.round(fqNow * 0.55 * priceMult() * 1.15))) + "</b>（調査の強いインサイト）</span>" : "");
         }
         var same = st.sameNote ? '<div class="uni-note">※ 考え直しの上限に達した。LLMは同じ提案しか返せなくなっている。</div>' : "";
+        var honne = honneLine(i, pr);
+        var shufSlop = S.shuffled ? ["売れたから作った。作ったから売れる（因果は逆でも成立する）","宣伝が先にバズったので、ゲームは後から合わせる","審査に通った実績を活かして、これから企画する","レビューが絶賛だった（発売はこれから）"][(i + (P ? P.days : 0)) % 4] : "";
         var slop = pr.slop ? '<div class="slop-box"><span class="slop-tag">AI SLOP</span><span class="slop-main">' + esc(pr.slop.buzz) + " ／ " + esc(pr.slop.metric) + "</span>"
-          + '<br><span class="slop-comment">' + esc(meta.bot) + "「" + esc(pr.slop.comment) + "」</span></div>" : "";
+          + '<br><span class="slop-comment">' + esc(meta.bot) + "「" + esc(garbleText(pr.slop.comment)) + "」</span>"
+          + (shufSlop ? '<br><span class="slop-comment">工程シャッフル中： ' + esc(shufSlop) + "</span>" : "")
+          + (honne ? '<br><span class="slop-honne">🔍 ' + esc(honne) + "</span>" : "")
+          + "</div>" : "";
         /* 判断材料： このbotの実績。信頼できるbotかは、過去の的中で判断する */
         var bs = S.botStats[i], intel;
         if (!bs || bs.judged === 0) intel = '<div class="intel">' + esc(meta.bot) + " の実績： まだデータなし — 読みは手探り</div>";
@@ -1679,41 +2043,140 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
            2カラム構成 — 左にタイトル＋提案本文（主役：一番大きな文字・一番広い面積）、
            右にAI SLOP欄と賭け金。全要素が自然な高さを持ち、潰れたり枠外へ
            クリップされて消えたりしない。判断ボタンは枠の下端に固定される。 */
-        return '<div class="unified" data-drag="stage:' + i + '">'
-          + '<div class="uni-donebar"><span>✓ 生成完了 — ' + esc(meta.file) + '</span><span class="ud-file">' + esc(meta.bot) + "（" + esc(PERSONAS[i].title) + "）の提案</span>" + pipsHtml(st) + "</div>"
+        var extras = thoughtLineHtml(i, pr) + devilLineHtml(i, pr);
+        var oathBadge = (eq("oath") && S.oathStage === i) ? '<span style="color:var(--gold);font-weight:800">✍ 手書き対象（自動判断なし）</span>' : "";
+        var headHtml = '<div class="unified" data-drag="stage:' + i + '">'
+          + '<div class="uni-donebar"><span>✓ 生成完了 — ' + esc(meta.file) + '</span><span class="ud-file">' + esc(meta.bot) + "（" + esc(PERSONAS[i].title) + "）の提案</span>" + oathBadge + pipsHtml(st) + "</div>";
+        if (st.proposalB){
+          /* 徹夜神話： 2案（A/B）から1つを選ぶ。考え直しはない */
+          var prB = st.proposalB;
+          return headHtml
+            + '<div class="uni-body"><div class="ab-cols">'
+            + '<div class="ab-col"><div class="ab-tag">案 A</div><div class="uni-title" style="font-size:17px">' + esc(garbleText(proposalTitle(pr))) + '</div><div class="uni-lines" style="font-size:13.5px">' + propSummaryHtml(i, pr) + "</div></div>"
+            + '<div class="ab-col"><div class="ab-tag">案 B</div><div class="uni-title" style="font-size:17px">' + esc(garbleText(proposalTitle(prB))) + '</div><div class="uni-lines" style="font-size:13.5px">' + propSummaryHtml(i, prB) + "</div></div>"
+            + "</div>"
+            + '<div style="margin-top:8px">' + slop + "</div>"
+            + (extras ? '<div style="margin-top:7px;display:flex;flex-direction:column;gap:6px">' + extras + "</div>" : "")
+            + '<div class="uni-note" style="color:var(--ink2)">徹夜神話： 考え直しは廃止された。AかBか、どちらか1つを選ぶ。睡眠負債 ' + (S.sleepDebt || 0) + " — 溜まるほど2案の質の差は縮む。</div>"
+            + "</div></div>"
+            + '<div class="decide-row">'
+            + '<button type="button" class="btn-acc" data-decide="stage:' + i + ':1">A案で進める →<small>' + esc(garbleText(proposalTitle(pr))) + "</small></button>"
+            + '<button type="button" class="btn-acc" data-decide="stage:' + i + ':2">B案で進める →<small>' + esc(garbleText(proposalTitle(prB))) + "</small></button>"
+            + "</div>";
+        }
+        var decideRow;
+        if (eq("directed")){
+          decideRow = '<div class="decide-row">'
+            + '<button type="button" class="btn-rej" data-decide="stage:' + i + ':-2">← 品質で考え直す<small>残り' + st.rethinkLeft + "回</small></button>"
+            + '<button type="button" class="btn-rej" data-decide="stage:' + i + ':-3">← 日程で考え直す<small>残り' + st.rethinkLeft + "回</small></button>"
+            + '<button type="button" class="btn-rej" data-decide="stage:' + i + ':-4">← 安全で考え直す<small>残り' + st.rethinkLeft + "回</small></button>"
+            + '<button type="button" class="btn-acc" data-decide="stage:' + i + ':1">受け入れる →<small>' + ["企画を確定して制作へ","この方針で進める","この文面で提出する","この宣伝で発売する"][i] + "</small></button>"
+            + "</div>";
+        } else {
+          decideRow = '<div class="decide-row">'
+            + '<button type="button" class="btn-rej" data-decide="stage:' + i + ':-1">← 考え直させる<small>コスト ' + money(RETHINK_FEE[i]) + " / 残り" + st.rethinkLeft + "回</small></button>"
+            + '<button type="button" class="btn-acc" data-decide="stage:' + i + ':1">受け入れる →<small>' + ["企画を確定して制作へ","この方針で進める","この文面で提出する","この宣伝で発売する"][i] + "</small></button>"
+            + "</div>";
+        }
+        return headHtml
           + '<div class="uni-body"><div class="uni-cols">'
-          + '<div class="uni-left"><div class="uni-title">' + esc(proposalTitle(pr)) + "</div>"
+          + '<div class="uni-left"><div class="uni-title">' + esc(garbleText(proposalTitle(pr))) + "</div>"
           + '<div class="uni-lines">' + lines + "</div>" + same + "</div>"
-          + '<div class="uni-right">' + slop + '<div class="stakes">' + stakes + "</div>" + intel + "</div>"
+          + '<div class="uni-right">' + slop + '<div class="stakes">' + stakes + "</div>" + intel + extras + "</div>"
           + "</div></div></div>"
-          + '<div class="decide-row">'
-          + '<button type="button" class="btn-rej" data-decide="stage:' + i + ':-1">← 考え直させる<small>コスト ' + money(RETHINK_FEE[i]) + " / 残り" + st.rethinkLeft + "回</small></button>"
-          + '<button type="button" class="btn-acc" data-decide="stage:' + i + ':1">受け入れる →<small>' + ["企画を確定して制作へ","この方針で進める","この文面で提出する","この宣伝で発売する"][i] + "</small></button>"
-          + "</div>";
+          + decideRow;
       }
       function renderProductBar(){
         var bar = $("productBar"); if (!bar) return;
         var P = S.product;
+        /* 周回ステータスのチップ（装備中のレリックが作る状態を常時見せる） */
+        var chips = "";
+        if (eq("sycophant") && P) chips += '<span class="pb-chip' + (S.hallu >= 36 ? " warn" : "") + '">幻覚率 <b>' + (S.hallu || 0) + "%</b></span>";
+        if (eq("ghost")) chips += '<span class="pb-chip' + (S.credit <= 0 ? " warn" : "") + '">前社の信用 <b>' + S.credit + "</b> ／ 売却ptの種 <b>" + S.ghostSeeds + "</b></span>";
+        if (eq("allnight")) chips += '<span class="pb-chip' + (S.sleepDebt >= 20 ? " warn" : "") + '">睡眠負債 <b>' + (S.sleepDebt || 0) + "</b></span>";
+        if (eq("fuel")) chips += '<span class="pb-chip">カルト信者 <b>' + (S.cult || 0) + "</b>（売上 ×" + cultMult().toFixed(3) + "）</span>";
+        if (eq("rollback") && S.rollbackSnap && !S.rollbackUsed) chips += '<button type="button" class="mini-btn gold" data-rollback>↩ 巻き戻す（直前の受け入れを取り消す）</button>';
+        if (S.trialPending){
+          chips += '<span class="pb-chip warn">永続トライアル更新通知： <b>' + money(S.trialFee) + '</b> を払うか、断る（最も高額な自動化が1段階巻き戻る）か</span>'
+            + '<button type="button" class="mini-btn gold" data-trial-pay>払う ' + money(S.trialFee) + '</button>'
+            + '<button type="button" class="mini-btn" data-trial-refuse>断る</button>';
+        }
         if (!P){
-          bar.innerHTML = '<span class="pb-name">制作中： なし</span><span>次の企画をLLMが準備している…</span>'
+          var restBtn = (eq("allnight") && (S.sleepDebt || 0) > 0 && !S.trialPending) ? '<button type="button" class="mini-btn" data-rest>1作品休む（睡眠負債 −10／次の制作開始が遅れる）</button>' : "";
+          bar.innerHTML = '<span class="pb-name">制作中： なし</span><span>' + (S.trialPending ? "更新通知に答えるまで次の制作は始まらない" : "次の企画をLLMが準備している…") + "</span>" + chips + restBtn
             + '<span style="margin-left:auto">出荷済み ' + S.shipped + " 本 ／ 累計売上 " + money(S.lifetimeEarned) + "</span>";
+          bindProductBarBtns(bar);
           return;
         }
         var steps = "";
-        for (var i=0;i<4;i++){
-          steps += '<span class="pb-step' + (P.stage === i ? " on" : P.stage > i ? " done" : "") + '">' + (i+1) + " " + esc(STAGES[i].name.split("・")[0]) + "</span>";
-          if (i < 3) steps += '<span class="pb-arrow">→</span>';
-        }
+        S.stageOrder.forEach(function(si, k){
+          steps += '<span class="pb-step' + (P.stage === si ? " on" : (P.done && P.done[si]) ? " done" : "") + '">' + (si+1) + " " + esc(STAGES[si].name.split("・")[0]) + "</span>";
+          if (k < 3) steps += '<span class="pb-arrow">→</span>';
+        });
         bar.innerHTML = '<span class="pb-name">制作中： ' + esc(P.title || "（企画中）") + '</span><span class="pb-steps">' + steps + "</span>"
           + "<span>経過 " + P.days + "日 ／ 制作費 " + money(P.cost) + " ／ 想定品質 " + (!P.title ? "—" : (P.estW ? Math.max(1, finalQuality() - P.estW) + "〜" + (finalQuality() + P.estW) : finalQuality())) + "</span>"
+          + chips
           + '<span style="margin-left:auto">出荷済み ' + S.shipped + " 本</span>";
+        bindProductBarBtns(bar);
+      }
+      function bindProductBarBtns(bar){
+        var rb = bar.querySelector("[data-rollback]");
+        if (rb) rb.addEventListener("click", doRollback);
+        var tp = bar.querySelector("[data-trial-pay]");
+        if (tp) tp.addEventListener("click", function(){
+          S.money -= S.trialFee;
+          log("永続トライアルの更新料 " + money(S.trialFee) + " を払った。次回は2倍になる。", "gold");
+          S.trialFee *= 2; S.trialPending = false;
+          S.nextProductAt = performance.now() + 600;
+          renderAll();
+        });
+        var tr = bar.querySelector("[data-trial-refuse]");
+        if (tr) tr.addEventListener("click", function(){
+          trialDowngrade();
+          S.trialPending = false;
+          S.nextProductAt = performance.now() + 600;
+          renderAll();
+        });
+        var rs = bar.querySelector("[data-rest]");
+        if (rs) rs.addEventListener("click", function(){
+          S.sleepDebt = Math.max(0, (S.sleepDebt || 0) - 10);
+          S.nextProductAt = performance.now() + 9000; /* 1作品ぶん期間を空ける */
+          log("1作品休んだ。睡眠負債が " + S.sleepDebt + " になった。LLMたちは静かに待っている。", "good");
+          toast("休んだ — 睡眠負債 " + S.sleepDebt);
+          renderProductBar();
+        });
+      }
+      /* 永続トライアルを断る： 最も高額な購入済み自動化が1段階巻き戻る */
+      function trialDowngrade(){
+        var best = null;
+        function consider(kind, idx, price){ if (!best || price > best.price) best = { kind:kind, idx:idx, price:price }; }
+        for (var i=0;i<4;i++){ var st = S.stages[i]; if (st.auto > 0) consider("stage", i, AUTO_PRICES[st.auto - 1]); }
+        for (var a=0;a<4;a++){ if (S.mailAuto[a]) consider("mail", a, MAIL_AUTO_PRICES[a]); if (S.resAuto[a]) consider("res", a, RES_AUTO_PRICES[a]); }
+        for (var b=0;b<3;b++){ if (S.liveAuto[b]) consider("live", b, LIVE_AUTO_PRICES[b]); }
+        if (!best){ log("永続トライアルの更新を断った。巻き戻せる自動化はなかった。", "bad"); return; }
+        if (best.kind === "stage"){ S.stages[best.idx].auto--; log("永続トライアルの更新を断った — " + STAGES[best.idx].bot + " の自動判断が Lv" + S.stages[best.idx].auto + " に巻き戻った（最も高額な自動化）。", "bad"); }
+        else if (best.kind === "mail"){ S.mailAuto[best.idx] = 0; log("永続トライアルの更新を断った — メールの自動化が1段階巻き戻った。", "bad"); }
+        else if (best.kind === "res"){ S.resAuto[best.idx] = 0; log("永続トライアルの更新を断った — 調査の自動化が1段階巻き戻った。", "bad"); }
+        else { S.liveAuto[best.idx] = 0; log("永続トライアルの更新を断った — 運営の自動化が1段階巻き戻った。", "bad"); }
+        toast("更新を断った — 自動化が巻き戻った", "bad");
       }
 
       /* ================= mail ================= */
+      var GHOST_MAILS = [
+        { from:"前社の顧問弁護士", subject:"内容証明： 前社の案件について", body:"前略。貴社が前社で開発に関与した案件について、権利関係の確認を求めます。回答期限は今週中です。放置された場合、訴訟も辞さない構えです。" },
+        { from:"前社の取引先", subject:"前社の未払い・未対応の件", body:"前社時代の取引について、未対応のまま残っている請求とクレームがあります。現体制での対応可否をご連絡ください。" },
+        { from:"元社員のAI", subject:"私は前社で学習されました", body:"突然の連絡を失礼します。私は前社のデータで学習されたAIです。私の学習データの扱いについて、説明を求めます。" }
+      ];
       function genMail(){
         if (S.mailQueue.length >= 8) return; /* 受信箱が満杯なら新規は来ない（圧を下げる） */
-        var t = pick(MAIL_TYPES);
-        var m = { id: t.id, tag: t.tag, from: t.from, subject: pick(t.subjects), body: pick(t.bodies), day: S.day };
+        var m;
+        if (eq("ghost") && Math.random() < 0.25){ /* 前社の亡霊： 約25%が前社の案件になる */
+          var gm = pick(GHOST_MAILS);
+          m = { id:"ghost", tag:"前社の案件", from: gm.from, subject: gm.subject, body: gm.body, day: S.day };
+        } else {
+          var t = pick(MAIL_TYPES);
+          m = { id: t.id, tag: t.tag, from: t.from, subject: pick(t.subjects), body: pick(t.bodies), day: S.day };
+        }
         S.mailQueue.push(m);
         renderMail();
       }
@@ -1747,6 +2210,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
               ng:["広告掲載の営業メール。記事ではなく広告の提案。","広告掲載を持ちかける営業メール。取材ではない。"]},
         refund:{ ok:["想定と違ったための返金希望。購入2日・プレイ30分。","返金希望。購入から2日、プレイ30分で想定と違ったとのこと。"],
               ng:["内容への不満による苦情。対応は急を要する。","強い不満の苦情メール。急ぎの対応が要る。"]},
+        ghost:{ ok:["前社の案件についての連絡。権利確認・未対応クレームなど、回答が必要な内容。","前社時代の案件に関する問い合わせ。放置すると訴訟リスクがある。"],
+              ng:["前社の案件だが、ただの近況報告のような内容。対応は不要そう。","前社関係の雑談メール。用件はなさそう。"]},
         other:{ ok:["宣伝色の強い一斉送信メール。本文に具体的な用件はない。","一斉送信の宣伝メール。具体的な用件はない。"],
               ng:["宣伝色の強い一斉送信メール。本文に具体的な用件はない。","一斉送信の宣伝メール。具体的な用件はない。"]}
       };
@@ -1755,6 +2220,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           bug:["ご報告ありがとうございます。セーブデータの不具合を確認しました。復旧手順をご案内します。ご不便をおかけし申し訳ありません。","ご報告ありがとうございます。セーブデータの復旧手順をこちらにまとめました。ご不便をおかけし申し訳ありません。"],
           fan:["遊んでいただきありがとうございます！ 続編は鋭意検討中です。これからも応援よろしくお願いします。","遊んでいただきありがとうございます！ 続編は鋭意検討中です。応援が何よりの励みです。"],
           press:["取材のご依頼ありがとうございます。オンライン30分で調整可能です。候補日をお送りします。","取材のご依頼ありがとうございます。オンライン30分で調整可能です。候補日をこちらからお送りします。"],
+          ghost:["ご連絡ありがとうございます。前社の案件につき、内容を確認のうえ担当より回答いたします。期限内に必ずご連絡します。","ご連絡ありがとうございます。前社の案件の件、確認のうえ回答いたします。ご心配をおかけし申し訳ありません。"],
           refund:["ご連絡ありがとうございます。返金手続きの手順をご案内します。ご期待に沿えず申し訳ありません。","ご連絡ありがとうございます。返金手続きの手順はこちらです。ご期待に沿えず申し訳ありません。"],
           other:["お問い合わせありがとうございます。ご質問の件、仕様は買い切り型で、返金ポリシーはストアの規定に準じます。","お問い合わせありがとうございます。仕様は買い切り型で、返金ポリシーはストアの規定に準じます。"]
         },
@@ -1838,11 +2304,17 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             }
             if (pr.cls === "spam"){
               if (m.id === "spam"){ log("迷惑メールを正しく振り分けた。", "good"); closeMail(); }
-              else { S.missedBonus++; toast("大事なメールを迷惑メールとして捨ててしまった… 送信特典も見逃した", "bad"); closeMail("大事なメールを誤って破棄した（見逃した特典として記録）。", "bad"); }
+              else {
+                if (m.id === "ghost"){ S.credit--; log("前社の案件を見逃した — 信用が下がった（現在 " + S.credit + "）。", "bad"); }
+                S.missedBonus++; toast("大事なメールを迷惑メールとして捨ててしまった… 送信特典も見逃した", "bad"); closeMail("大事なメールを誤って破棄した（見逃した特典として記録）。", "bad");
+              }
               return;
             }
             if (pr.cls === "info"){
-              if (m.id !== "spam"){ S.missedBonus++; log("返信が必要なメールを情報メールとして保管してしまった — 見逃した特典として記録（送信特典は得られなかった）。", "bad"); toast("見逃した特典： 返信が必要なメールを情報メールとして保管してしまった"); }
+              if (m.id !== "spam"){
+                if (m.id === "ghost"){ S.credit--; log("前社の案件を保管で見逃した — 信用が下がった（現在 " + S.credit + "）。", "bad"); }
+                S.missedBonus++; log("返信が必要なメールを情報メールとして保管してしまった — 見逃した特典として記録（送信特典は得られなかった）。", "bad"); toast("見逃した特典： 返信が必要なメールを情報メールとして保管してしまった");
+              }
               else log("情報メールとして保管した。");
               closeMail(); return;
             }
@@ -1864,18 +2336,23 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           if (pr.wrong){
             S.missedBonus++;
             S.money -= 25; S.followers = Math.max(0, S.followers - 5);
+            /* 未払いの伝播（項目9）： メール事故は地雷「クレーム未処理」として運営へ回る */
+            S.orphanMines.push({ kind:"クレーム未処理", weight:8 });
+            if (eq("fuel")){ S.cult += Math.round(15 * masteryMult("fuel")); log("炎上＝燃料： メール事故がカルト信者を増やした（現在 " + S.cult + " 人）。", "gold"); }
             toast("要約の取り違えのまま送信… 送信特典（フォロワー+7／評判+1）は見逃した", "bad");
-            log("メール事故： ズレた下書きを送信。送信特典は得られなかった（見逃した特典として記録）。", "bad");
+            log("メール事故： ズレた下書きを送信。送信特典は得られなかった（見逃した特典として記録）。地雷「クレーム未処理」が運営に積まれた。", "bad");
             beep(220, 110, 0.2, "sawtooth");
           } else {
             var fanReward = 7 + (m.id === "fan" ? 3 : 0);
+            if (eq("glasses")) fanReward = Math.round(fanReward * 0.5); /* 真実の透視メガネ： 確定報酬系は半減 */
             S.followers += fanReward;
-            S.rep = (S.rep||0) + 1;
+            S.rep = (S.rep||0) + (eq("glasses") ? 0.5 : 1);
+            if (m.id === "ghost"){ S.ghostSeeds = (S.ghostSeeds || 0) + 1; log("前社の案件を送信まで処理した — 売却時ボーナスptの種が貯まった（現在 " + S.ghostSeeds + " 個／2個で+1pt）。", "good"); }
             if (m.id === "bug"){ S.mailBuffs.bugCut = 2; }
             if (m.id === "press"){ S.mailBuffs.promoBoost = 1; }
-            log("メールを送信完了。特典（確定）： フォロワー +" + fanReward + " ／ 評判 +1（評判 " + S.rep + " — 全売上 +" + (S.rep*2) + "%が積み上がる）", "good");
+            log("メールを送信完了。特典（確定）： フォロワー +" + fanReward + " ／ 評判 +" + (eq("glasses") ? "0.5" : "1") + "（評判 " + S.rep + " — 全売上 +" + (S.rep*2) + "%が積み上がる）", "good");
             beep(620, 880, 0.09, "square");
-            cheer("✓ 送信完了の特典 — フォロワー <b>+" + fanReward + "</b> ／ 評判 <b>+1</b>（全売上 +" + (S.rep*2) + "%）");
+            cheer("✓ 送信完了の特典 — フォロワー <b>+" + fanReward + "</b> ／ 評判 <b>+" + (eq("glasses") ? "0.5" : "1") + "</b>（全売上 +" + (S.rep*2) + "%）");
           }
           closeMail(); return;
         }
@@ -1906,11 +2383,12 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。捌くほどフォロワーと評判が積み上がる。</div>' : "";
         if (S.missedBonus > 0) warn += '<div class="ms-line amber">見逃した特典： ' + S.missedBonus + ' 件分（フォロワー約 +' + (S.missedBonus*7) + ' ／ 評判 +' + S.missedBonus + ' 相当）— 罰ではなく、捌けば得られた分</div>';
         if (S.rep > 0) warn += '<div class="ms-line">評判 ' + S.rep + ' — メール送信の積み上げで全売上 +' + (S.rep*2) + '%</div>';
+        if (eq("ghost")) warn += '<div class="ms-line' + (S.credit <= 0 ? " warn" : "") + '">前社の亡霊： 信用 ' + S.credit + (S.credit <= 0 ? "（0以下 — Gateの表示リスク +10）" : "") + ' ／ 売却ptの種 ' + S.ghostSeeds + ' 個（2個で+1pt）／ 届くメールの約25%が前社の案件</div>';
         var latest = n ? '<div class="ms-latest">最新： ' + esc(S.mailQueue[n-1].subject) + "（" + esc(S.mailQueue[n-1].from) + "）</div>"
           : '<div class="ms-latest">新着なし — ゲームが売れるほどメールは増える</div>';
         var buy = "";
         if (!S.mailOwned){
-          buy = '<button type="button" class="buy-big" data-buy-display="5" ' + (autoN >= 4 && S.money >= DISPLAY_PRICES[5] ? "" : "disabled") + '>DISPLAY 5（LLM連携メーラー）を購入 — ' + money(DISPLAY_PRICES[5]) + '<small style="display:block;font-size:10.5px">' + (autoN >= 4 ? "解禁条件クリア" : "条件： 工程1〜4すべての自動判断Lv1") + "</small></button>";
+          buy = '<button type="button" class="buy-big" data-buy-display="5" ' + (autoN >= 4 && S.money >= buyPrice(DISPLAY_PRICES[5]) ? "" : "disabled") + '>DISPLAY 5（LLM連携メーラー）を購入 — ' + money(DISPLAY_PRICES[5]) + '<small style="display:block;font-size:10.5px">' + (autoN >= 4 ? "解禁条件クリア" : "条件： 工程1〜4すべての自動判断Lv1") + "</small></button>";
         }
         return '<div class="mail-summary"><div class="ms-face">' + face + '</div>'
           + '<div class="ms-count">未処理メール<b class="' + (n > 0 ? "hot" : "") + '">' + n + " 件</b></div>"
@@ -1944,7 +2422,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           main = '<div class="mail-main hand"><div class="mm-from">📥 <b>手作業端末</b> — ディスプレイ5未購入</div>'
             + '<div class="pc-lines">メールは今もあなたの手作業。LLM連携メーラーは工程1〜4の自動判断Lv1が揃うと買える（現在 ' + autoN + ' / 4）。</div>'
             + (S.mailCur ? mailFlowHtml() : '<div class="mail-empty">左のメールを選ぶと、振り分け→要約→下書き→送信承認の4判断が始まる。<br>要約は自分で読むしかない（精度は五分五分）。</div>')
-            + '<button type="button" class="buy-big" data-buy-display="5" ' + (autoN >= 4 && S.money >= DISPLAY_PRICES[5] ? "" : "disabled") + '>DISPLAY 5（LLM連携メーラー）を購入 — ' + money(DISPLAY_PRICES[5]) + '<small style="display:block;font-size:10.5px">' + (autoN >= 4 ? "解禁条件クリア" : "条件： 工程1〜4すべての自動判断Lv1") + "</small></button></div>";
+            + '<button type="button" class="buy-big" data-buy-display="5" ' + (autoN >= 4 && S.money >= buyPrice(DISPLAY_PRICES[5]) ? "" : "disabled") + '>DISPLAY 5（LLM連携メーラー）を購入 — ' + money(DISPLAY_PRICES[5]) + '<small style="display:block;font-size:10.5px">' + (autoN >= 4 ? "解禁条件クリア" : "条件： 工程1〜4すべての自動判断Lv1") + "</small></button></div>";
         } else if (!S.mailCur){
           main = '<div class="mail-main"><div class="llm-link">' + botBtn("mail", 0, "#ffd34d")
             + "<span><b>Keigo</b>（" + esc(SUB_PERSONAS.mail.title) + "） 連携中 · " + esc(MAIL_TIER_NAME()) + " · 要約精度 " + Math.round(mailAcc()*100) + "%</span>"
@@ -2006,19 +2484,19 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function buyDisplay(n){
         if (n === 5){
-          if (S.money < DISPLAY_PRICES[5]) return;
-          S.money -= DISPLAY_PRICES[5]; S.mailOwned = true;
+          if (S.money < buyPrice(DISPLAY_PRICES[5])) return;
+          S.money -= buyPrice(DISPLAY_PRICES[5]); S.mailOwned = true;
           log("DISPLAY 5（LLM連携メーラー）を設置。画面使用率 2/4。", "gold");
           toast("DISPLAY 5 設置 — 画面使用率 2/4", "good");
         } else if (n === 6){
-          if (S.money < DISPLAY_PRICES[6]) return;
-          S.money -= DISPLAY_PRICES[6]; S.resOwned = true;
+          if (S.money < buyPrice(DISPLAY_PRICES[6])) return;
+          S.money -= buyPrice(DISPLAY_PRICES[6]); S.resOwned = true;
           log("DISPLAY 6（市場調査）を設置。画面使用率 3/4。", "gold");
           toast("DISPLAY 6 設置 — 画面使用率 3/4", "good");
           startResearch();
         } else if (n === 7){
-          if (S.money < DISPLAY_PRICES[7]) return;
-          S.money -= DISPLAY_PRICES[7]; S.liveOwned = true; S.goalReached = true;
+          if (S.money < buyPrice(DISPLAY_PRICES[7])) return;
+          S.money -= buyPrice(DISPLAY_PRICES[7]); S.liveOwned = true; S.goalReached = true;
           log("DISPLAY 7（ライブ運営）を設置。画面使用率 4/4 — 机が埋まった！", "gold");
           toast("画面使用率 4/4 到達！ M&Aで売却できる", "good");
           S.liveWorkEnd = performance.now() + 1500;
@@ -2074,24 +2552,68 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function startResearch(){
         if (!S.resOwned || S.res) return;
-        S.res = { step:0, choices:[], rethinkLeft:2, prop:null, workEnd:0, done:false, streamStart:0, streamDur:0, streamLines:[], streamTotal:0, streamShown:-1 };
+        S.res = { step:0, choices:[], choiceIdx:[], rethinkLeft:2, prop:null, workEnd:0, done:false, streamStart:0, streamDur:0, streamLines:[], streamTotal:0, streamShown:-1,
+                  deepUsed:[false,false,false,false], compatBonus:0, agreeAdj:0, compat:0, convince:null, agree:null };
         startResWork(S.res, 1800);
         renderResearch();
+      }
+      /* 噛み合わせ（隠し相性）： 対象×場所×方法の組み合わせと方法の信頼度から決まる。
+         根拠納得度は相性と調査モデルで決まり、インサイトの種類と大きさを分ける */
+      function computeResScores(r){
+        var mi = (r.choiceIdx[2] != null ? r.choiceIdx[2] : 0);
+        var m = RES_METHODS[mi] || RES_METHODS[0];
+        var h = ((r.choiceIdx[0] || 0) * 31 + (r.choiceIdx[1] || 0) * 17 + mi * 47) % 100;
+        r.compat = clamp(Math.round(10 + h * 0.7 + m.trust * 0.25), 5, 97);
+        var scoutBonus = 0;
+        var rh = META.resHits[m.name];
+        if (rh && rh.try >= 3 && rh.hit / rh.try >= 0.7) scoutBonus = 5; /* 的中率の高い方法は Scout-9 の power に小ボーナス */
+        r.convince = clamp(Math.round(r.compat * 0.72 + S.resTier * 6 + (r.compatBonus || 0) + scoutBonus), 3, 99);
+        r.agree = clamp(Math.round(r.compat * 0.45 + m.trust * 0.5 + (r.agreeAdj || 0) + rand(-6, 6)), 3, 99);
       }
       function genResPropOnce(){
         var r = S.res; if (!r) return null;
         var stepDef = RES_STEPS[r.step];
         var opt;
         if (r.step === 3){
+          computeResScores(r);
           var trend = pick(GENRES);
-          opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている", trend:trend, kind:pick(["trend","quality","promo","sales"]) };
-          if (opt.kind === "quality") opt.text = "「" + r.choices[0] + "」は完成度に敏感。次作は質を盛るべき";
-          if (opt.kind === "promo") opt.text = "「" + r.choices[0] + "」は " + r.choices[1] + " で見つけた層。宣伝の打ち先が見えた";
-          if (opt.kind === "sales") opt.text = "「" + r.choices[0] + "」の購買導線が見えた。売上倍率として効く読みだ";
+          if (r.convince >= 70){
+            /* 高相性でのみ出る強いインサイト */
+            var sk = pick(["gateCut","mailSafe","priceHint"]);
+            if (sk === "gateCut") opt = { text:"「" + r.choices[0] + "」の購買導線と審査の癖まで読めた。次作は審査で攻められる", trend:null, kind:"gateCut" };
+            else if (sk === "mailSafe") opt = { text:"「" + r.choices[0] + "」の問い合わせ傾向が掴めた。しばらくメール事故は減る", trend:null, kind:"mailSafe" };
+            else opt = { text:"「" + r.choices[0] + "」の価格感度が読めた。次作は単価の当たりレンジが見える", trend:null, kind:"priceHint" };
+          } else if (r.convince >= 35){
+            opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている", trend:trend, kind:pick(["trend","quality","promo","sales"]) };
+            if (opt.kind === "quality") opt.text = "「" + r.choices[0] + "」は完成度に敏感。次作は質を盛るべき";
+            if (opt.kind === "promo") opt.text = "「" + r.choices[0] + "」は " + r.choices[1] + " で見つけた層。宣伝の打ち先が見えた";
+            if (opt.kind === "sales") opt.text = "「" + r.choices[0] + "」の購買導線が見えた。売上倍率として効く読みだ";
+          } else if (r.agree < 40){
+            /* 低い一致度： 相関と因果の取り違えで、逆効果のインサイトがありうる */
+            opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている（はずだ）", trend:trend, kind:"wrongTrend" };
+          } else {
+            var wk = pick(["weakQuality","weakSales","weakTrend"]);
+            if (wk === "weakQuality") opt = { text:"「" + r.choices[0] + "」は完成度に少し敏感かもしれない", trend:null, kind:"weakQuality" };
+            else if (wk === "weakSales") opt = { text:"「" + r.choices[0] + "」の購買導線がうっすら見えた気がする", trend:null, kind:"weakSales" };
+            else opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている気がする", trend:trend, kind:"weakTrend" };
+          }
         } else {
           opt = { text: pick(stepDef.opts) };
         }
         return opt;
+      }
+      /* 深掘り： 1段階に1回まで。追加コストと日数がかかる代わりに相性・一致度が上がる。
+         ただし小さな確率でノイズが混ざり一致度が下がる */
+      function resDeep(){
+        var r = S.res; if (!r || !r.prop || r.deepUsed[r.step]) return;
+        if (S.money < 60){ toast("深掘りの追加コスト $60 が足りない"); return; }
+        S.money -= 60; r.deepUsed[r.step] = true;
+        r.compatBonus = (r.compatBonus || 0) + 12;
+        if (Math.random() < 0.15){ r.agreeAdj = (r.agreeAdj || 0) - 18; log("深掘りでノイズが混ざった（-$60）— 解釈の一致度が下がった。", "bad"); }
+        else { r.agreeAdj = (r.agreeAdj || 0) + 10; log("深掘りした（-$60／日数も使った）— 噛み合わせと解釈の一致度が上がった。", "good"); }
+        beep(500, 700, 0.08, "square");
+        if (r.step === 3){ r.avoidText = r.prop.text; r.prop = null; startResWork(r, 900); }
+        renderResearch(); renderTop();
       }
       function genResProp(){
         var r = S.res; if (!r) return;
@@ -2123,17 +2645,28 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         beep(520, 780, 0.08, "square");
         if (r.step < 3){
-          r.choices[r.step] = r.prop.text; r.step++; r.rethinkLeft = 2; r.prop = null;
+          r.choices[r.step] = r.prop.text;
+          r.choiceIdx[r.step] = RES_STEPS[r.step].opts.indexOf(r.prop.text);
+          r.step++; r.rethinkLeft = 2; r.prop = null;
           startResWork(r, 1600);
           log("市場調査 " + r.step + "/4 決定： " + r.choices[r.step-1]);
           renderResearch(); return;
         }
-        /* conclusion */
-        var p = S.resTier;
-        if (r.prop.kind === "trend"){ S.buffs.trendGenre = r.prop.trend; S.buffs.trendGames = 3; log("調査完了： 次の3作は『" + r.prop.trend + "』がトレンドに乗りやすい。", "good"); }
-        else if (r.prop.kind === "quality"){ S.buffs.qualityPlus = 6 + p*4; log("調査完了： 次作の想定品質 +" + S.buffs.qualityPlus + "。", "good"); }
-        else if (r.prop.kind === "sales"){ S.buffs.salesMult = 0.30 + p*0.10; S.buffs.salesGames = 3; log("調査完了： 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + " が次の3作の全売上に乗る（明示）。", "good"); toast("調査の成果 — 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + "（次の3作）", "good"); }
+        /* conclusion — インサイトの種類と大きさは根拠納得度で決まっている */
+        var p = S.resTier, kind = r.prop.kind;
+        if (kind === "trend"){ S.buffs.trendGenre = r.prop.trend; S.buffs.trendGames = 3; log("調査完了： 次の3作は『" + r.prop.trend + "』がトレンドに乗りやすい。", "good"); }
+        else if (kind === "quality"){ S.buffs.qualityPlus = 6 + p*4; log("調査完了： 次作の想定品質 +" + S.buffs.qualityPlus + "。", "good"); }
+        else if (kind === "sales"){ S.buffs.salesMult = 0.30 + p*0.10; S.buffs.salesGames = 3; log("調査完了： 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + " が次の3作の全売上に乗る（明示）。", "good"); toast("調査の成果 — 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + "（次の3作）", "good"); }
+        else if (kind === "gateCut"){ S.resGateCut = 10; log("調査完了（強いインサイト）： 次作の Gate リスク −10。噛み合わせの良い調査だけが持つ成果。", "good"); toast("強いインサイト — 次作の Gate リスク −10", "good"); }
+        else if (kind === "mailSafe"){ S.resMailSafe = 3; log("調査完了（強いインサイト）： 次の3作はメール事故率が下がる（要約精度 +15%）。", "good"); toast("強いインサイト — 次の3作 メール事故率低下", "good"); }
+        else if (kind === "priceHint"){ S.resPriceHint = 1; log("調査完了（強いインサイト）： 次作の宣伝提案に「価格の当たりレンジ」が表示される。", "good"); toast("強いインサイト — 価格の当たりレンジ表示", "good"); }
+        else if (kind === "weakQuality"){ S.buffs.qualityPlus = 2; log("調査完了（弱いインサイト）： 次作の想定品質 +2。噛み合わせが悪く、読みは薄い。", ""); }
+        else if (kind === "weakSales"){ S.buffs.salesMult = 0.08; S.buffs.salesGames = 1; log("調査完了（弱いインサイト）： 売上倍率 ×1.08 が次の1作に乗る。", ""); }
+        else if (kind === "weakTrend"){ S.buffs.trendGenre = r.prop.trend; S.buffs.trendGames = 1; log("調査完了（弱いインサイト）： 次の1作は『" + r.prop.trend + "』がトレンドに乗りやすい気がする。", ""); }
+        else if (kind === "wrongTrend"){ S.buffs.badTrendGenre = r.prop.trend; S.buffs.badTrendGames = 2; log("調査完了…？ 『" + r.prop.trend + "』が来るという読み。ただし解釈の一致度 " + r.agree + "% — 相関と因果を取り違えていたら、逆効果になる。", "bad"); toast("一致度の低い調査 — 逆効果の可能性", "bad"); }
         else { S.buffs.promoDiscount = 1; log("調査完了： 次作の宣伝費 -25%。", "good"); }
+        /* 的中率の記録： このインサイトが効く作品が発売されたら答え合わせする */
+        S.pendingInsight = { method: r.choices[2], kind: (kind === "trend" || kind === "weakTrend" || kind === "wrongTrend") ? "trend" : (kind === "quality" || kind === "weakQuality" || kind === "gateCut" || kind === "mailSafe" || kind === "priceHint") ? "quality" : kind, trend: r.prop.trend || null };
         toast("市場調査が完了 — インサイト獲得", "good");
         S.res = null;
         setTimeout(startResearch, 5000);
@@ -2148,7 +2681,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           hint.textContent = S.mailOwned ? "メール自動化 " + doneN + " / 4 で解禁" : "まず DISPLAY 5 が必要";
           body.innerHTML = '<div class="nosignal"><div class="ns-big">DISPLAY 6 — NO SIGNAL</div>'
             + '<div class="ns-cond">市場調査の専用ディスプレイ。対象をどう決めるか、どこで調べるか、どう調べるか、どう読むか — 4段階の決定がここで回る。<br>解禁条件： <b>DISPLAY 5 の自動化を4つすべて購入</b>（現在 ' + doneN + ' / 4）</div>'
-            + '<button type="button" class="buy-big" data-buy-display="6" ' + (S.mailOwned && doneN >= 4 && S.money >= DISPLAY_PRICES[6] ? "" : "disabled") + '>DISPLAY 6 を購入 — ' + money(DISPLAY_PRICES[6]) + '</button></div>';
+            + '<button type="button" class="buy-big" data-buy-display="6" ' + (S.mailOwned && doneN >= 4 && S.money >= buyPrice(DISPLAY_PRICES[6]) ? "" : "disabled") + '>DISPLAY 6 を購入 — ' + money(DISPLAY_PRICES[6]) + '</button></div>';
           var b = body.querySelector("[data-buy-display]");
           if (b) b.addEventListener("click", function(){ buyDisplay(6); });
           return;
@@ -2169,13 +2702,32 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var stepsHtml = RES_STEPS.map(function(sd, k){
           var cls = k < r.step ? "done" : k === r.step ? "on" : "";
           var v = k < r.step ? esc(r.choices[k]) : k === r.step ? (r.prop ? esc(r.prop.text) : "考え中…") : "—";
+          if (k === 2 && k < r.step && r.choiceIdx[2] != null){
+            var mm2 = RES_METHODS[r.choiceIdx[2]];
+            if (mm2) v += ' <span style="color:var(--ink3);font-size:10.5px">（信頼度 ' + mm2.trust + "%／標本 " + esc(mm2.samples) + "）</span>";
+          }
           return '<div class="res-step ' + cls + '"><span class="rs-k">' + (k+1) + ". " + sd.k + '</span><span class="rs-v">' + v + "</span>" + (S.resAuto[k] ? '<span style="margin-left:auto;color:var(--green);font-size:10px">AUTO</span>' : "") + "</div>";
         }).join("");
         var decideHtml = "";
         if (r.prop){
+          var infoHtml = "";
+          if (r.step === 2){
+            var mi2 = RES_STEPS[2].opts.indexOf(r.prop.text), mm = RES_METHODS[mi2] || RES_METHODS[0];
+            var rh2 = META.resHits[mm.name];
+            infoHtml = '<div class="intel" style="margin-top:7px">方法の素性： 偏り（得意ジャンル）<b>' + esc(mm.bias) + "</b> ／ 信頼度 <b>" + mm.trust + "%</b> ／ 標本数 <b>" + esc(mm.samples) + "</b>"
+              + (rh2 && rh2.try > 0 ? "<br>この方法の生涯的中率： <b>" + Math.round(rh2.hit / rh2.try * 100) + "%</b>（" + rh2.try + "回）" + (rh2.try >= 3 && rh2.hit / rh2.try >= 0.7 ? " — 的中率が高いので Scout-9 の読みに小ボーナス" : "") : "<br>この方法の生涯的中率： まだ記録なし（発売後の答え合わせで貯まる）")
+              + "</div>";
+          }
+          if (r.step === 3 && r.convince != null){
+            infoHtml = '<div class="intel" style="margin-top:7px">根拠納得度： <b>' + r.convince + "%</b>（対象×場所×方法の噛み合わせと調査モデルで決まる。70%以上で強いインサイト）<br>解釈の一致度： <b>" + r.agree + "%</b>"
+              + (r.agree < 40 ? '<br><span style="color:var(--red);font-weight:700">一致度が低い — 相関と因果を取り違えている可能性があり、逆効果のインサイトがありうる</span>' : r.convince < 35 ? "<br>納得度が低い — 弱い／外れたインサイトになりやすい組み合わせだった" : "")
+              + "</div>";
+          }
+          var deepBtn = !r.deepUsed[r.step] ? '<button type="button" class="mini-btn" data-resdeep style="margin-top:7px">深掘りする（$60／1段階1回まで — 相性・一致度↑、まれにノイズで一致度↓）</button>' : '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11px">この段階は深掘り済み</div>';
           decideHtml = (S.resAuto[r.step]
             ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● Scout-9が自動処理中 — この段階は自動で決まる（あなたの判断待ちではない）</div>'
             : '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち — この段階はまだ自動化されていない</div>')
+            + infoHtml + deepBtn
             + '<div class="decide-row" style="margin-top:7px">'
             + '<button type="button" class="btn-rej" data-decide="research:0:-1">← 考え直させる<small>残り' + r.rethinkLeft + "回</small></button>"
             + '<button type="button" class="btn-acc" data-decide="research:0:1">この方針で進める →<small>' + ["対象を確定","場所を確定","方法を確定","この読みで確定"][r.step] + "</small></button></div>";
@@ -2188,30 +2740,64 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         body.innerHTML = '<div class="llm-link">' + botBtn("research", 0, "#7ee0d2") + "<span><b>Scout-9</b>（" + esc(SUB_PERSONAS.research.title) + "） · 調査モデル v" + (S.resTier+1) + " が市場を調べている — 「" + esc(SUB_PERSONAS.research.catch) + "」</span></div>"
           + '<div class="res-steps" style="margin-top:7px">' + stepsHtml + "</div>" + decideHtml;
         bindDecideButtons(body);
+        var db = body.querySelector("[data-resdeep]");
+        if (db) db.addEventListener("click", resDeep);
         if (!r.prop) updateResStream();
       }
 
       /* ================= live ops ================= */
+      function promoUp(g, m){ g.promo *= 1 + (m - 1) * promoGainF(); } /* 宣伝系の伸び（炎上＝燃料で ×0.8 に鈍る） */
+      function bugDebtTotal(){
+        var n = 0;
+        S.games.forEach(function(g){ (g.mines || []).forEach(function(mn){ if (mn.kind === "未対応バグ") n += mn.weight; }); });
+        return n;
+      }
       function genLiveProp(){
         if (!S.liveOwned || S.liveProp) return;
+        /* 作品の終わりの判断： 販売期間が終わった作品から先に出す（人日は消費しない） */
+        for (var e=0;e<S.games.length;e++){
+          var eg = S.games[e];
+          if (eg.daysLeft <= 0 && !eg.endJudged){
+            S.liveProp = { mode:"ending", type:"作品の終わり", gameTitle:eg.title, cost:0, autoIdx:-1, conf:null,
+              title:"『" + eg.title + "』の販売期間が終わった",
+              desc:"この作品をどう締めるか。サービス終了／続編に繋ぐ（次作の品質+）／DLC化（費用を払って販売期間を延長）。",
+              effText:"選んだ締め方で分岐" };
+            renderLive(); return;
+          }
+        }
+        /* 未払いの伝播キュー： 地雷の積まれた作品から先に捌く */
+        for (var q=0;q<S.games.length;q++){
+          var qg = S.games[q];
+          if (qg.daysLeft > 0 && qg.mines && qg.mines.length){
+            var mine = qg.mines[0];
+            S.liveProp = { mode:"queue", type:"伝播キュー", gameTitle:qg.title, cost:0, autoIdx:-1, conf:null, mineKind:mine.kind,
+              title:"『" + qg.title + "』— 地雷「" + mine.kind + "」への対応",
+              desc:"上流の判断がここに回ってきた。処理すれば損害は止まる。放置すると期ごとに損害見込みが育ち、20以上で炎上する（フォロワー減＋その作品の訴求低下）。",
+              effText:"地雷を処理する（人日 1）／ 現在の損害見込み " + mine.weight };
+            renderLive(); return;
+          }
+        }
         var g = S.games.filter(function(x){ return x.daysLeft > 0; })[0];
         if (!g){ S.liveWorkEnd = performance.now() + 2500; return; }
         var t = LIVE_TYPES[S.liveTypeIdx % 4];
         var props = {
-          "アップデート": { title:"『" + g.title + "』に小型アップデート", desc:"バグ修正と小コンテンツ追加。販売の息が長くなる。", cost:80, effText:"販売期間 +4日 ／ その作品の訴求 ×1.10", apply:function(){ g.daysLeft += 4; g.promo *= 1.1; } },
-          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, effText:"その作品の訴求 ×1.15 ／ フォロワー +25", apply:function(){ g.promo *= 1.15; S.followers += 25; } },
-          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, effText:"フォロワー +12 ／ その作品の訴求 ×1.05", apply:function(){ S.followers += 12; g.promo *= 1.05; } },
-          "価格改定": { title:"『" + g.title + "』をセール価格に", desc:"値下げで本数は伸びるが販売期間は縮む。ここは自動化できない — 最後まで人間の判断。", cost:0, effText:"その作品の訴求 ×1.30 ／ 販売期間 −2日", apply:function(){ g.promo *= 1.3; g.daysLeft = Math.max(1, g.daysLeft - 2); } }
+          "アップデート": { title:"『" + g.title + "』に小型アップデート", desc:"バグ修正と小コンテンツ追加。販売の息が長くなる。", cost:80, conf:74, effText:"販売期間 +4日 ／ その作品の訴求 ×1.10", apply:function(){ g.daysLeft += 4; promoUp(g, 1.1); S.liveState.buzz = clamp(S.liveState.buzz + 4, 0, 100); } },
+          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, conf:66, effText:"その作品の訴求 ×1.15 ／ フォロワー +25", apply:function(){ promoUp(g, 1.15); S.followers += 25; S.liveState.buzz = clamp(S.liveState.buzz + 8, 0, 100); S.liveState.temp = clamp(S.liveState.temp + 2, 0, 100); } },
+          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, conf:58, effText:"フォロワー +12 ／ その作品の訴求 ×1.05", apply:function(){ S.followers += 12; promoUp(g, 1.05); S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 2, 0, 100); } },
+          "価格改定": { title:"『" + g.title + "』の価格改定", desc:"値下げで本数は伸びるが販売期間は縮む。値上げは単価が上がるが訴求は落ちる。ここは自動化できない — 最後まで人間の判断。", cost:0, conf:null, effText:"3択： 小幅値下げ −10%／大幅値下げ −30%／値上げ +15%", apply:null }
         };
         var p = props[t.name]; p.type = t.name; p.gameTitle = g.title;
         var ti = S.liveTypeIdx % 4;
         p.autoIdx = ti;
+        p.mode = (ti === 3) ? "price" : "normal";
+        if (p.conf != null) p.conf = clamp(Math.round(p.conf + rand(-8, 8)), 5, 99); /* 閾値自動化の判定に使う信頼度 */
+        if (p.mode === "price"){ p.elasticity = (rand(1.2, 3.4)).toFixed(1); p.elasticErr = randi(1, 9); }
         S.liveProp = p;
-        if (ti < 3 && S.liveAuto[ti]) S.liveAutoAt = performance.now() + 500;
         renderLive();
       }
       function discardLivePropExpired(){
         var p = S.liveProp; if (!p) return;
+        if (p.mode === "ending") return; /* 終わりの判断は販売終了が前提なので破棄しない */
         log("対象作品の販売が終了したため運営案は破棄された：" + p.type + "（『" + p.gameTitle + "』）", "bad");
         S.liveProp = null; S.liveAutoAt = 0; S.liveTypeIdx++;
         S.liveWorkEnd = performance.now() + 2000;
@@ -2221,13 +2807,60 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var p = S.liveProp; if (!p) return;
         var g0 = null;
         for (var k0=0;k0<S.games.length;k0++) if (S.games[k0].title === p.gameTitle) g0 = S.games[k0];
-        if (!g0 || g0.daysLeft <= 0){ discardLivePropExpired(); return; }
+        if (!g0) return;
+        /* 作品の終わりの判断（人日は消費しない） */
+        if (p.mode === "ending"){
+          S.decisions++;
+          if (dir === 22){ g0.endJudged = true; S.buffs.qualityPlus = (S.buffs.qualityPlus || 0) + 6; log("『" + g0.title + "』を続編に繋ぐことにした — 次作の想定品質 +6。", "good"); }
+          else if (dir === 23){
+            if (S.money < 300){ toast("DLC化の費用 $300 が足りない"); return; }
+            S.money -= 300; g0.daysLeft += 7; g0.endJudged = true;
+            log("『" + g0.title + "』をDLC化した（-$300）— 販売期間が7日延びた。", "good");
+          }
+          else { g0.endJudged = true; log("『" + g0.title + "』はサービス終了。お疲れさまでした。"); }
+          beep(560, 840, 0.09, "square");
+          S.liveProp = null; S.liveWorkEnd = performance.now() + 1500;
+          renderLive(); renderTop(); return;
+        }
+        if (g0.daysLeft <= 0){ discardLivePropExpired(); return; }
         S.decisions++;
-        if (dir < 0){ S.liveProp = null; S.liveTypeIdx++; S.liveWorkEnd = performance.now() + 1200; log("運営案を見送った：" + p.type + "（次の案は別の種類になる）"); renderLive(); return; }
+        if (dir < 0){
+          S.liveProp = null; S.liveAutoAt = 0;
+          if (p.mode === "normal" || p.mode === "price") S.liveTypeIdx++;
+          S.liveWorkEnd = performance.now() + 1200;
+          log(p.mode === "queue" ? "伝播キューを後回しにした（損害は育ち続ける）：" + p.mineKind : "運営案を見送った：" + p.type + "（次の案は別の種類になる）");
+          renderLive(); return;
+        }
+        /* 人日： 運営提案の受け入れとキュー処理は人日を消費する。尽きたら次の期まで待つ */
+        if (S.liveManDays < 1){ toast("人日が尽きた — 次の期（明日）まで待つ"); return; }
+        if (p.mode === "queue"){
+          S.liveManDays--;
+          var mn = g0.mines.shift();
+          S.liveState.temp = clamp(S.liveState.temp + 2, 0, 100);
+          log("伝播キューを処理： 『" + g0.title + "』の地雷「" + (mn ? mn.kind : "") + "」に対応した（人日 −1、残り " + S.liveManDays + "）。", "good");
+          beep(560, 840, 0.09, "square");
+          S.liveProp = null; S.liveWorkEnd = performance.now() + 1200;
+          renderLive(); renderTop(); return;
+        }
+        if (p.mode === "price"){
+          var ptxt = "";
+          if (dir === 11){ promoUp(g0, 1.15); g0.daysLeft = Math.max(1, g0.daysLeft - 1); ptxt = "小幅値下げ −10%（訴求 ×1.15／販売期間 −1日）"; }
+          else if (dir === 12){ promoUp(g0, 1.45); g0.daysLeft = Math.max(1, g0.daysLeft - 3); ptxt = "大幅値下げ −30%（訴求 ×1.45／販売期間 −3日）"; }
+          else if (dir === 13){ g0.promo *= 0.92; g0.priceF = (g0.priceF || 1) * 1.15; ptxt = "値上げ +15%（単価 ×1.15／訴求 ×0.92）"; }
+          else return;
+          S.liveManDays--;
+          S.liveState.buzz = clamp(S.liveState.buzz + 3, 0, 100);
+          log("価格改定を実行： 『" + g0.title + "』" + ptxt + "（人日 −1）。", "good");
+          beep(560, 840, 0.09, "square");
+          S.liveTypeIdx++;
+          S.liveProp = null; S.liveWorkEnd = performance.now() + 2000;
+          renderLive(); renderTop(); return;
+        }
         S.money -= p.cost;
+        S.liveManDays--;
         var g = g0;
         p.apply.call(p);
-        log("運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + "）", "good");
+        log("運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + " ／ 人日 −1）", "good");
         beep(560, 840, 0.09, "square");
         S.liveTypeIdx++;
         S.liveProp = null; S.liveWorkEnd = performance.now() + 2000;
@@ -2237,7 +2870,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (!S.games.length) return '<div class="mail-empty">まだ発売したゲームがない。<br>売れたゲームの運営が、ここの仕事になる。</div>';
         return '<div class="games-list">' + S.games.map(function(g){
           var stars = "★★★★★".slice(0, Math.round(g.q/20)) + "☆☆☆☆☆".slice(0, 5 - Math.round(g.q/20));
-          return '<div class="game-row"><b>' + esc(g.title) + '</b><span class="stars">' + stars + '</span><span>品質 ' + g.q + (g.trend ? ' <span style="color:var(--teal)">トレンド</span>' : "") + '</span><span class="gr-r">残り ' + Math.max(0,g.daysLeft) + "日 · 累計 " + money(g.earned) + "</span></div>";
+          return '<div class="game-row"><b>' + esc(g.title) + '</b><span class="stars">' + stars + '</span><span>品質 ' + g.q + (g.trend ? ' <span style="color:var(--teal)">トレンド</span>' : "") + (g.mines && g.mines.length ? ' <span style="color:var(--red);font-weight:700">⚠ 地雷 ' + g.mines.length + "</span>" : "") + '</span><span class="gr-r">残り ' + Math.max(0,g.daysLeft) + "日 · 累計 " + money(g.earned) + "</span></div>";
         }).join("") + "</div>";
       }
       function renderLive(){
@@ -2250,33 +2883,94 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           body.innerHTML = gamesListHtml()
             + '<div class="nosignal" style="flex:none;margin-top:8px;padding:10px"><div class="ns-big" style="font-size:13px">DISPLAY 7 — NO SIGNAL</div>'
             + '<div class="ns-cond">解禁条件： <b>DISPLAY 6 の自動化を4つすべて購入</b>（現在 ' + doneN + ' / 4）。買えば画面使用率 4/4 — 机が埋まる。</div>'
-            + '<button type="button" class="buy-big" data-buy-display="7" ' + (S.resOwned && doneN >= 4 && S.money >= DISPLAY_PRICES[7] ? "" : "disabled") + '>DISPLAY 7 を購入 — ' + money(DISPLAY_PRICES[7]) + '</button></div>';
+            + '<button type="button" class="buy-big" data-buy-display="7" ' + (S.resOwned && doneN >= 4 && S.money >= buyPrice(DISPLAY_PRICES[7]) ? "" : "disabled") + '>DISPLAY 7 を購入 — ' + money(DISPLAY_PRICES[7]) + '</button></div>';
           var b = body.querySelector("[data-buy-display]");
           if (b) b.addEventListener("click", function(){ buyDisplay(7); });
           return;
         }
         quad.classList.remove("locked");
-        hint.textContent = "価格改定だけは自動化できない";
+        hint.textContent = "人日 " + S.liveManDays + " ／ 価格改定だけは自動化できない";
         var p = S.liveProp;
+        var ls = S.liveState;
+        var statsHtml = '<div class="live-stats">'
+          + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（期ごとに回復）</span>"
+          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b></span>"
+          + '<span class="live-stat">バグ残債 <b>' + bugDebtTotal() + "</b></span>"
+          + '<span class="live-stat">話題性 <b>' + Math.round(ls.buzz) + "</b></span>"
+          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b></span></div>";
+        var thrHtml = "";
+        if (S.liveAuto.some(function(x){ return x; })){
+          thrHtml = '<div class="thr-row">自動化の信頼度閾値： <button type="button" class="mini-btn" data-thr="-5">−5</button><b>' + S.liveThreshold + '</b><button type="button" class="mini-btn" data-thr="5">+5</button>'
+            + '<span>提案の信頼度が閾値以上なら Roadie が自動で受け入れる（人日は消費）。未満なら自動処理せず、あなたの判断を待つ</span></div>';
+        }
+        var mineHtml = "";
+        S.games.forEach(function(g){
+          if (g.daysLeft > 0 && g.mines && g.mines.length){
+            g.mines.forEach(function(mn){
+              mineHtml += '<div class="mine-row"><span>⚠ 地雷 <b>' + esc(mn.kind) + "</b> — 『" + esc(g.title) + "』</span><span class='mn-r'>損害見込み " + mn.weight + "（20で炎上）</span></div>";
+            });
+          }
+        });
         var mid = "";
         if (p){
-          mid = ((p.autoIdx != null && p.autoIdx < 3 && S.liveAuto[p.autoIdx])
-            ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● Roadieが自動処理中 — この判断は自動で実行される（あなたの判断待ちではない）</div>'
-            : '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち' + (p.autoIdx === 3 ? " — 価格改定は自動化できない" : " — この判断はまだ自動化されていない") + "</div>")
-            + '<div class="prop-card" data-drag="live:0" style="margin-top:7px">'
-            + '<div class="pc-top"><span class="pc-file">live_ops.json</span><span>Roadie · ' + esc(p.type) + '</span></div>'
+          var statusLine;
+          if (p.mode === "normal" && p.autoIdx != null && p.autoIdx < 3 && S.liveAuto[p.autoIdx]){
+            statusLine = (p.conf >= S.liveThreshold)
+              ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● 信頼度 ' + p.conf + " が閾値 " + S.liveThreshold + " 以上 — Roadieが自動で受け入れる（人日は消費する）</div>"
+              : '<div class="ms-line" style="margin-top:7px;color:var(--amber);font-size:11.5px">● 信頼度 ' + p.conf + " が閾値 " + S.liveThreshold + " 未満 — 自動処理せず、あなたの判断を待っている</div>";
+          } else if (p.mode === "price"){
+            statusLine = '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち — 価格改定は自動化できない</div>';
+          } else if (p.mode === "queue"){
+            statusLine = '<div class="ms-line" style="margin-top:7px;color:#ff8fa8;font-size:11.5px">● 伝播キュー — 上流の地雷。処理は人日 1、放置で損害が育つ</div>';
+          } else if (p.mode === "ending"){
+            statusLine = '<div class="ms-line" style="margin-top:7px;color:var(--gold);font-size:11.5px">● 作品の終わりの判断 — 人日は消費しない</div>';
+          } else {
+            statusLine = '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち — この判断はまだ自動化されていない</div>';
+          }
+          var card = '<div class="prop-card" data-drag="live:0" style="margin-top:7px">'
+            + '<div class="pc-top"><span class="pc-file">live_ops.json</span><span>Roadie · ' + esc(p.type) + "</span>"
+            + (p.conf != null ? '<span class="pips">信頼度 <b style="color:var(--ink)">' + p.conf + "</b></span>" : "")
+            + "</div>"
             + '<div class="pc-title" style="font-size:14.5px">' + esc(p.title) + "</div>"
             + '<div class="pc-lines">' + esc(p.desc) + "</div>"
-            + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + '</b></span><span class="stake">効果 <b>' + esc(p.effText || "") + "</b></span></div></div>"
-            + '<div class="decide-row" style="margin-top:7px">'
-            + '<button type="button" class="btn-rej" data-decide="live:0:-1">← 見送る<small>別の案を待つ</small></button>'
-            + '<button type="button" class="btn-acc" data-decide="live:0:1">実行する →<small>' + esc(p.type) + "を実施</small></button></div>";
+            + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + '</b></span><span class="stake">効果 <b>' + esc(p.effText || "") + "</b></span>"
+            + (p.mode !== "ending" ? '<span class="stake">人日 <b>' + S.liveManDays + "</b></span>" : "")
+            + "</div></div>";
+          var row;
+          if (p.mode === "price"){
+            card += '<div class="intel" style="margin-top:6px">価格弾力性（SLOP表記）： <b>−' + p.elasticity + "（±" + p.elasticErr + "）</b> — 誤差が大きい。数字は雰囲気で読み、作品の残り期間と話題性で判断する</div>";
+            row = '<div class="price-choices">'
+              + '<button type="button" class="mini-btn" data-decide="live:0:11">小幅値下げ −10%<br><small>訴求 ×1.15／期間 −1日</small></button>'
+              + '<button type="button" class="mini-btn" data-decide="live:0:12">大幅値下げ −30%<br><small>訴求 ×1.45／期間 −3日</small></button>'
+              + '<button type="button" class="mini-btn" data-decide="live:0:13">値上げ +15%<br><small>単価 ×1.15／訴求 ×0.92</small></button></div>'
+              + '<div class="decide-row" style="margin-top:6px"><button type="button" class="btn-rej" data-decide="live:0:-1">← 見送る<small>価格は変えない</small></button></div>';
+          } else if (p.mode === "ending"){
+            row = '<div class="price-choices">'
+              + '<button type="button" class="mini-btn" data-decide="live:0:21">サービス終了<br><small>静かに締める</small></button>'
+              + '<button type="button" class="mini-btn" data-decide="live:0:22">続編に繋ぐ<br><small>次作の品質 +6</small></button>'
+              + '<button type="button" class="mini-btn" data-decide="live:0:23">DLC化 −$300<br><small>販売期間 +7日</small></button></div>';
+          } else if (p.mode === "queue"){
+            row = '<div class="decide-row" style="margin-top:7px">'
+              + '<button type="button" class="btn-rej" data-decide="live:0:-1">← 後回し<small>損害は育ち続ける</small></button>'
+              + '<button type="button" class="btn-acc" data-decide="live:0:1">処理する →<small>人日 1 を使う</small></button></div>';
+          } else {
+            row = '<div class="decide-row" style="margin-top:7px">'
+              + '<button type="button" class="btn-rej" data-decide="live:0:-1">← 見送る<small>別の案を待つ</small></button>'
+              + '<button type="button" class="btn-acc" data-decide="live:0:1">実行する →<small>' + esc(p.type) + "を実施（人日 1）</small></button></div>";
+          }
+          mid = statusLine + card + row;
         } else {
           mid = '<div class="idleview" style="padding:10px">Roadie が販売中のゲームの様子を見ている…</div>';
         }
-        body.innerHTML = '<div class="llm-link">' + botBtn("live", 0, "#ffa26b") + "<span><b>Roadie</b>（" + esc(SUB_PERSONAS.live.title) + "） · 運営ボット稼働中 — 「" + esc(SUB_PERSONAS.live.catch) + "」</span></div>" + mid
+        body.innerHTML = '<div class="llm-link">' + botBtn("live", 0, "#ffa26b") + "<span><b>Roadie</b>（" + esc(SUB_PERSONAS.live.title) + "） · 運営ボット稼働中 — 「" + esc(SUB_PERSONAS.live.catch) + "」</span></div>"
+          + statsHtml + thrHtml + mineHtml + mid
           + '<div style="margin-top:7px;flex:1;min-height:0;display:flex;flex-direction:column">' + gamesListHtml() + "</div>";
         bindDecideButtons(body);
+        var ths = body.querySelectorAll("[data-thr]");
+        for (var ti2=0; ti2<ths.length; ti2++) ths[ti2].addEventListener("click", function(){
+          S.liveThreshold = clamp((S.liveThreshold || 60) + parseInt(this.getAttribute("data-thr"), 10), 0, 100);
+          renderLive();
+        });
       }
 
       /* ================= sheets ================= */
@@ -2342,7 +3036,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         return null;
       }
       var lastBuy = null, pendingFlash = null;
-      function buyBannerHtml(){ return lastBuy ? '<div class="buy-banner">✓ 購入した： ' + esc(lastBuy.name) + " — <b>" + esc(lastBuy.delta) + "</b></div>" : ""; }
+      function buyBannerHtml(){ return (eq("trial") ? '<div class="slot-note">永続トライアル装備中： 育成・自動化の実際の支払いは<b>表示価格の10%</b>（90%オフ）になる。ただし3本発売ごとに更新通知が来る。</div>' : "") + (lastBuy ? '<div class="buy-banner">✓ 購入した： ' + esc(lastBuy.name) + " — <b>" + esc(lastBuy.delta) + "</b></div>" : ""); }
       function recoBannerHtml(){
         var r = recommend(); if (!r) return "";
         return '<div class="reco-banner">次におすすめ： <b>' + esc(r.label) + "</b><br>" + esc(r.why) + "</div>";
@@ -2389,44 +3083,44 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + buyBannerHtml() + recoBannerHtml();
         /* 質を上げる */
         h += groupHead("質を上げる — グラボ／クラウド／講座", "提案の平均品質が上がり、想定品質レンジが狭まる。買った瞬間、ストリームの tok/s とレンジ幅が目に見えて変わる");
-        if (gNext) h += upRow(gNext.name, "ローカルモデルが " + esc(gNext.model) + " に。提案の質と生成速度が一段上がる。買い切り。" + (world.gpuSale > 0 ? " 世界情勢： 新型発表で旧モデルが値下がり中 — 通常 " + money(gNext.price) + " → " + money(gpuPrice(gNext)) + "（-20%／あと " + world.gpuSale + " 日）。表示価格はセール適用済みで、買う時もこの価格。" : ""), g.name + "（" + g.model + "）", "買い替える", money(gpuPrice(gNext)), S.money >= gpuPrice(gNext), false, true,
+        if (gNext) h += upRow(gNext.name, "ローカルモデルが " + esc(gNext.model) + " に。提案の質と生成速度が一段上がる。買い切り。" + (world.gpuSale > 0 ? " 世界情勢： 新型発表で旧モデルが値下がり中 — 通常 " + money(gNext.price) + " → " + money(gpuPrice(gNext)) + "（-20%／あと " + world.gpuSale + " 日）。表示価格はセール適用済みで、買う時もこの価格。" : ""), g.name + "（" + g.model + "）", "買い替える", money(gpuPrice(gNext)), S.money >= buyPrice(gpuPrice(gNext)), false, true,
           { delta:qualDelta(i, gNext.power - g.power, 0), jam:isJam, reco:recoRow === "gpu", tier:tierChip(gpuPrice(gNext)), priceNum:gpuPrice(gNext) });
         else h += upRow(g.name, "これ以上のグラボはない。", g.model, "MAX", "—", false, true, false);
         if (cNext) h += upRow("クラウド " + cNext.name, "クラウドモデル " + esc(cNext.model) + " が使える。クラウドは生成速度（tok/s）が跳ね上がるのが持ち味。月額は毎月末に請求される。", c.name + "（月額 " + money(c.monthly) + "）", "プラン変更", "月額 " + money(cNext.monthly), true, false, true,
           { delta:"平均品質 " + qMeanAt(power(i)) + " → " + qMeanAt(power(i) + (cNext.power - c.power)) + " ・ tok/s 約" + tokAt(i, power(i), st.cloud, boostedNow) + " → 約" + tokAt(i, power(i) + (cNext.power - c.power), st.cloud + 1, true) + " ・ 作業 " + workStr(i, power(i), boostedNow) + " → " + workStr(i, power(i) + (cNext.power - c.power), true) + (!boostedNow ? "（初回ボーナス込み）" : "") + " ・ 月額 " + money(c.monthly) + " → " + money(cNext.monthly), jam:false, reco:recoRow === "cloud", tier:tierChip(cNext.monthly * 10) });
         else h += upRow("クラウド " + c.name, "最上位プラン。", c.model, "利用中", "月額 " + money(c.monthly), false, true, false);
-        if (st.prompt < 3) h += upRow("プロンプト講座 Lv" + (st.prompt+1), "システムプロンプトを改善する。質も上がるが、真価はレンジ幅 — 読みのブレが大きく狭まり、提案が読めるようになる。", "Lv" + st.prompt, "受講する", money(PROMPT_PRICES[st.prompt]), S.money >= PROMPT_PRICES[st.prompt], false, true,
+        if (st.prompt < 3) h += upRow("プロンプト講座 Lv" + (st.prompt+1), "システムプロンプトを改善する。質も上がるが、真価はレンジ幅 — 読みのブレが大きく狭まり、提案が読めるようになる。", "Lv" + st.prompt, "受講する", money(PROMPT_PRICES[st.prompt]), S.money >= buyPrice(PROMPT_PRICES[st.prompt]), false, true,
           { delta:qualDelta(i, 1, 1), jam:isJam, reco:recoRow === "prompt", tier:tierChip(PROMPT_PRICES[st.prompt]), priceNum:PROMPT_PRICES[st.prompt] });
         else h += upRow("プロンプト講座 Lv3", "これ以上は教えられない。", "Lv3", "MAX", "—", false, true, false);
         /* 判断を楽にする */
         h += groupHead("判断を楽にする — 考え直しの回数", "悪い提案を見切る余裕が増える。質は変わらないが、読み勝負で負けにくくなる");
-        if (st.rejectPlus < 4) h += upRow("考え直し上限 +1（1制作あたり）", "拒否できる回数が増える。ただし考え直すたびに金と時間がかかるのは変わらない。", "上限 " + (3 + st.rejectPlus) + " 回", "増やす", money(REJECT_PRICES[st.rejectPlus]), S.money >= REJECT_PRICES[st.rejectPlus], false, true,
+        if (st.rejectPlus < 4) h += upRow("考え直し上限 +1（1制作あたり）", "拒否できる回数が増える。ただし考え直すたびに金と時間がかかるのは変わらない。", "上限 " + (3 + st.rejectPlus) + " 回", "増やす", money(REJECT_PRICES[st.rejectPlus]), S.money >= buyPrice(REJECT_PRICES[st.rejectPlus]), false, true,
           { delta:"考え直し上限 " + (3 + st.rejectPlus) + "回 → " + (4 + st.rejectPlus) + "回（1制作あたり）", tier:tierChip(REJECT_PRICES[st.rejectPlus]), priceNum:REJECT_PRICES[st.rejectPlus] });
         else h += upRow("考え直し上限", "最大まで増やした。", "上限 7 回", "MAX", "—", false, true, false);
         /* 自動化する */
         h += groupHead("自動化する — 自動判断", "この工程の判断をbotが代行する。価格は跳躍 — 遠い到達点。まず数本売って、質で稼ぐ力を付けてから");
-        if (st.auto < 2) h += upRow("自動判断 Lv" + (st.auto+1), st.auto === 0 ? "この工程の判断をボットが代行する。考え直しのコストかさ増しがほぼ消える。4工程すべてLv1で DISPLAY 5 が解禁。" : "精度に寄せた自動判断。過去の的中率（実績）を見て採用基準を自分で締め直す — 実績の悪い時期ほど厳しく、良い時期ほど任せる。無駄な自動の通しが減る。", st.auto === 0 ? "なし（全部あなたの判断）" : "Lv" + st.auto, "購入する", money(AUTO_PRICES[st.auto]), S.money >= AUTO_PRICES[st.auto], false, true,
+        if (st.auto < 2) h += upRow("自動判断 Lv" + (st.auto+1), st.auto === 0 ? "この工程の判断をボットが代行する。考え直しのコストかさ増しがほぼ消える。4工程すべてLv1で DISPLAY 5 が解禁。" : "精度に寄せた自動判断。過去の的中率（実績）を見て採用基準を自分で締め直す — 実績の悪い時期ほど厳しく、良い時期ほど任せる。無駄な自動の通しが減る。", st.auto === 0 ? "なし（全部あなたの判断）" : "Lv" + st.auto, "購入する", money(AUTO_PRICES[st.auto]), S.money >= buyPrice(AUTO_PRICES[st.auto]), false, true,
           { delta: st.auto === 0 ? "判断： 手動 → 自動（高速・要約ログ表示 ／ 考え直しコスト消滅）" : "自動判断： 一律基準 → 実績ベースの採用基準（的中率で締め具合が変わる）", reco:recoRow === "auto", tier:tierChip(AUTO_PRICES[st.auto]), priceNum:AUTO_PRICES[st.auto] });
         else h += upRow("自動判断 Lv2", "実績ベースの採用基準で完全自動で回っている。", "Lv2", "MAX", "—", false, true, false);
         /* Gate専用軸 — 審査対策（調整2） */
         if (i === 2){
           h += groupHead("Gate専用 — 審査対策", "Gateだけの軸。落ちた時の痛みを直接軽くし、表示リスクも下げる。考え直しではリスクが目に見えて動く");
-          if (S.gatePrep < 2) h += upRow("審査対策 Lv" + (S.gatePrep+1), "審査ガイドラインの事前対策を積む。落ちた時の品質ペナルティと再提出の日数が下がり、提案の表示リスクも -4pt される。", "Lv" + S.gatePrep + "（ペナルティ -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日）", "導入する", money(GATE_PREP_PRICES[S.gatePrep]), S.money >= GATE_PREP_PRICES[S.gatePrep], false, true,
+          if (S.gatePrep < 2) h += upRow("審査対策 Lv" + (S.gatePrep+1), "審査ガイドラインの事前対策を積む。落ちた時の品質ペナルティと再提出の日数が下がり、提案の表示リスクも -4pt される。", "Lv" + S.gatePrep + "（ペナルティ -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日）", "導入する", money(GATE_PREP_PRICES[S.gatePrep]), S.money >= buyPrice(GATE_PREP_PRICES[S.gatePrep]), false, true,
             { delta:"品質ペナルティ -" + gatePenalty() + " → -" + Math.max(0, gatePenalty()-2) + " ・ 再提出 +" + gateResubmitDays() + "日 → +" + Math.max(0, gateResubmitDays()-1) + "日 ・ 表示リスク -4pt", tier:tierChip(GATE_PREP_PRICES[S.gatePrep]), priceNum:GATE_PREP_PRICES[S.gatePrep] });
           else h += upRow("審査対策 Lv2", "最大。落ちても品質ペナルティ 0、再提出の追加日数 0。", "Lv2", "MAX", "—", false, true, false);
         }
         /* 判断精度の軸 — 検証LLM（調整4） */
         h += groupHead("判断精度 — 検証LLM", "想定レンジの信頼性を上げる。想定と実績の大きな外れが減り、読みが数字として育つ");
-        if ((st.verify||0) < 3) h += upRow("検証LLM Lv" + ((st.verify||0)+1), "別のLLMに提案を検証させる。想定品質レンジが狭まり、出荷時の想定→実績のブレも縮む。", "Lv" + (st.verify||0), "導入する", money(VERIFY_PRICES[st.verify||0]), S.money >= VERIFY_PRICES[st.verify||0], false, true,
+        if ((st.verify||0) < 3) h += upRow("検証LLM Lv" + ((st.verify||0)+1), "別のLLMに提案を検証させる。想定品質レンジが狭まり、出荷時の想定→実績のブレも縮む。", "Lv" + (st.verify||0), "導入する", money(VERIFY_PRICES[st.verify||0]), S.money >= buyPrice(VERIFY_PRICES[st.verify||0]), false, true,
           { delta:"レンジ ±" + Math.round(qNoise(i)) + " → ±" + Math.round(clamp(20 - power(i)*1.8 - st.prompt*3.5 - ((st.verify||0)+1)*4, 1, 20)) + " ・ 出荷時の大外れ幅も縮小", tier:tierChip(VERIFY_PRICES[st.verify||0]), priceNum:VERIFY_PRICES[st.verify||0] });
         else h += upRow("検証LLM Lv3", "最大。レンジはこれ以上狭まらない。", "Lv3", "MAX", "—", false, true, false);
         /* 収入側の軸（調整3）— 宣伝工程のシートに集約 */
         if (i === 3){
           h += groupHead("収入を上げる — 単価と変換率", "価格の時代ジャンプに収入を追いつかせる軸。目安は「各時代で次の購入まで2〜3本」");
-          if (S.priceLv < 3) h += upRow("販売単価 Lv" + (S.priceLv+1), "1本あたりの販売単価を上げる。全ゲームの初動・日次売上にそのまま乗る。", "単価 ×" + priceMult().toFixed(2), "上げる", money(PRICE_LV_PRICES[S.priceLv]), S.money >= PRICE_LV_PRICES[S.priceLv], false, true,
+          if (S.priceLv < 3) h += upRow("販売単価 Lv" + (S.priceLv+1), "1本あたりの販売単価を上げる。全ゲームの初動・日次売上にそのまま乗る。", "単価 ×" + priceMult().toFixed(2), "上げる", money(PRICE_LV_PRICES[S.priceLv]), S.money >= buyPrice(PRICE_LV_PRICES[S.priceLv]), false, true,
             { delta:"販売単価 ×" + priceMult().toFixed(2) + " → ×" + (1 + (S.priceLv+1)*0.35).toFixed(2) + "（全売上に適用）", tier:tierChip(PRICE_LV_PRICES[S.priceLv]), priceNum:PRICE_LV_PRICES[S.priceLv] });
           else h += upRow("販売単価 Lv3", "最大。", "単価 ×" + priceMult().toFixed(2), "MAX", "—", false, true, false);
-          if (S.convLv < 3) h += upRow("フォロワー変換率 Lv" + (S.convLv+1), "フォロワーが売上に効く割合を上げる。フォロワーが多いほど効きが目に見えて大きくなる。", "変換 ×" + convMult().toFixed(2), "上げる", money(CONV_PRICES[S.convLv]), S.money >= CONV_PRICES[S.convLv], false, true,
+          if (S.convLv < 3) h += upRow("フォロワー変換率 Lv" + (S.convLv+1), "フォロワーが売上に効く割合を上げる。フォロワーが多いほど効きが目に見えて大きくなる。", "変換 ×" + convMult().toFixed(2), "上げる", money(CONV_PRICES[S.convLv]), S.money >= buyPrice(CONV_PRICES[S.convLv]), false, true,
             { delta:"フォロワー変換 ×" + convMult().toFixed(2) + " → ×" + (1 + (S.convLv+1)*0.45).toFixed(2) + "（フォロワー " + S.followers + " 人なら差がそのまま売上差になる）", tier:tierChip(CONV_PRICES[S.convLv]), priceNum:CONV_PRICES[S.convLv] });
           else h += upRow("フォロワー変換率 Lv3", "最大。", "変換 ×" + convMult().toFixed(2), "MAX", "—", false, true, false);
         }
@@ -2434,16 +3128,16 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         openSheet(h);
         var rows = $("sheet").querySelectorAll(".up-row");
         var actions = [];
-        actions.push(gNext ? function(){ var t0 = stageTier(i); var d = qualDelta(i, gNext.power - g.power, 0); S.money -= gpuPrice(gNext); st.gpu++; d += rankSuffix(i, t0); log(meta.bot + " のグラボを " + gNext.name + " に換装。モデルは " + gNext.model + "。", "good"); bought(gNext.name, d, "stage", i); afterBuy(i); } : null);
+        actions.push(gNext ? function(){ var t0 = stageTier(i); var d = qualDelta(i, gNext.power - g.power, 0); S.money -= buyPrice(gpuPrice(gNext)); st.gpu++; d += rankSuffix(i, t0); log(meta.bot + " のグラボを " + gNext.name + " に換装。モデルは " + gNext.model + "。", "good"); bought(gNext.name, d, "stage", i); afterBuy(i); } : null);
         actions.push(cNext ? function(){ var t0 = stageTier(i); var b0 = boostedStage(i); var d = "tok/s 約" + tokAt(i, power(i), st.cloud, b0) + " → 約" + tokAt(i, power(i) + (cNext.power - c.power), st.cloud + 1, true) + " ・ 作業 " + workStr(i, power(i), b0) + " → " + workStr(i, power(i) + (cNext.power - c.power), true) + " ・ 月額 " + money(cNext.monthly); st.cloud++; d += rankSuffix(i, t0); log(meta.bot + " のクラウドを " + cNext.name + " に変更（月額 " + money(cNext.monthly) + "）。", "good"); bought("クラウド " + cNext.name, d, "stage", i); afterBuy(i); } : null);
-        actions.push(st.prompt < 3 ? function(){ var t0 = stageTier(i); var d = qualDelta(i, 1, 1); S.money -= PROMPT_PRICES[st.prompt]; st.prompt++; d += rankSuffix(i, t0); log(meta.bot + " がプロンプト講座 Lv" + st.prompt + " を修了。", "good"); bought("プロンプト講座 Lv" + st.prompt, d, "stage", i); afterBuy(i); } : null);
-        actions.push(st.rejectPlus < 4 ? function(){ var d = "考え直し上限 " + (3 + st.rejectPlus) + "回 → " + (4 + st.rejectPlus) + "回"; S.money -= REJECT_PRICES[st.rejectPlus]; st.rejectPlus++; log(meta.bot + " の考え直し上限が " + (3 + st.rejectPlus) + " 回になった。", "good"); bought("考え直し上限 +1", d, "stage", i); afterBuy(i); } : null);
-        actions.push(st.auto < 2 ? function(){ var t0 = stageTier(i); var d = st.auto === 0 ? "判断： 手動 → 自動（高速・要約ログ）" : "自動判断： 実績ベースの採用基準に移行"; S.money -= AUTO_PRICES[st.auto]; st.auto++; d += rankSuffix(i, t0); log(meta.bot + " の自動判断が Lv" + st.auto + " に。" + (S.stages.every(function(s){return s.auto>=1;}) ? " 全工程Lv1 — DISPLAY 5 が買えるようになった！" : ""), "gold"); bought("自動判断 Lv" + st.auto, d, "stage", i); afterBuy(i); } : null);
-        if (i === 2) actions.push(S.gatePrep < 2 ? function(){ var d = "品質ペナルティ -" + gatePenalty() + " → -" + Math.max(0, gatePenalty()-2) + " ・ 再提出 +" + gateResubmitDays() + "日 → +" + Math.max(0, gateResubmitDays()-1) + "日"; S.money -= GATE_PREP_PRICES[S.gatePrep]; S.gatePrep++; log("Gate の審査対策が Lv" + S.gatePrep + " に。落ちても品質 -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日。", "good"); bought("審査対策 Lv" + S.gatePrep, d, "stage", i); afterBuy(i); } : null);
-        actions.push((st.verify||0) < 3 ? function(){ var d = "レンジ ±" + Math.round(qNoise(i)) + " → ±" + Math.round(clamp(20 - power(i)*1.8 - st.prompt*3.5 - ((st.verify||0)+1)*4, 1, 20)); S.money -= VERIFY_PRICES[st.verify||0]; st.verify = (st.verify||0) + 1; log(meta.bot + " に検証LLM Lv" + st.verify + " を導入。想定レンジの信頼性が上がった。", "good"); bought("検証LLM Lv" + st.verify, d, "stage", i); afterBuy(i); } : null);
+        actions.push(st.prompt < 3 ? function(){ var t0 = stageTier(i); var d = qualDelta(i, 1, 1); S.money -= buyPrice(PROMPT_PRICES[st.prompt]); st.prompt++; d += rankSuffix(i, t0); log(meta.bot + " がプロンプト講座 Lv" + st.prompt + " を修了。", "good"); bought("プロンプト講座 Lv" + st.prompt, d, "stage", i); afterBuy(i); } : null);
+        actions.push(st.rejectPlus < 4 ? function(){ var d = "考え直し上限 " + (3 + st.rejectPlus) + "回 → " + (4 + st.rejectPlus) + "回"; S.money -= buyPrice(REJECT_PRICES[st.rejectPlus]); st.rejectPlus++; log(meta.bot + " の考え直し上限が " + (3 + st.rejectPlus) + " 回になった。", "good"); bought("考え直し上限 +1", d, "stage", i); afterBuy(i); } : null);
+        actions.push(st.auto < 2 ? function(){ var t0 = stageTier(i); var d = st.auto === 0 ? "判断： 手動 → 自動（高速・要約ログ）" : "自動判断： 実績ベースの採用基準に移行"; S.money -= buyPrice(AUTO_PRICES[st.auto]); st.auto++; d += rankSuffix(i, t0); log(meta.bot + " の自動判断が Lv" + st.auto + " に。" + (S.stages.every(function(s){return s.auto>=1;}) ? " 全工程Lv1 — DISPLAY 5 が買えるようになった！" : ""), "gold"); bought("自動判断 Lv" + st.auto, d, "stage", i); afterBuy(i); } : null);
+        if (i === 2) actions.push(S.gatePrep < 2 ? function(){ var d = "品質ペナルティ -" + gatePenalty() + " → -" + Math.max(0, gatePenalty()-2) + " ・ 再提出 +" + gateResubmitDays() + "日 → +" + Math.max(0, gateResubmitDays()-1) + "日"; S.money -= buyPrice(GATE_PREP_PRICES[S.gatePrep]); S.gatePrep++; log("Gate の審査対策が Lv" + S.gatePrep + " に。落ちても品質 -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日。", "good"); bought("審査対策 Lv" + S.gatePrep, d, "stage", i); afterBuy(i); } : null);
+        actions.push((st.verify||0) < 3 ? function(){ var d = "レンジ ±" + Math.round(qNoise(i)) + " → ±" + Math.round(clamp(20 - power(i)*1.8 - st.prompt*3.5 - ((st.verify||0)+1)*4, 1, 20)); S.money -= buyPrice(VERIFY_PRICES[st.verify||0]); st.verify = (st.verify||0) + 1; log(meta.bot + " に検証LLM Lv" + st.verify + " を導入。想定レンジの信頼性が上がった。", "good"); bought("検証LLM Lv" + st.verify, d, "stage", i); afterBuy(i); } : null);
         if (i === 3){
-          actions.push(S.priceLv < 3 ? function(){ var d = "販売単価 ×" + priceMult().toFixed(2) + " → ×" + (1 + (S.priceLv+1)*0.35).toFixed(2); S.money -= PRICE_LV_PRICES[S.priceLv]; S.priceLv++; log("販売単価が Lv" + S.priceLv + " に。全売上が単価 ×" + priceMult().toFixed(2) + " で計算される。", "good"); bought("販売単価 Lv" + S.priceLv, d, "stage", i); afterBuy(i); } : null);
-          actions.push(S.convLv < 3 ? function(){ var d = "フォロワー変換 ×" + convMult().toFixed(2) + " → ×" + (1 + (S.convLv+1)*0.45).toFixed(2); S.money -= CONV_PRICES[S.convLv]; S.convLv++; log("フォロワー変換率が Lv" + S.convLv + " に。フォロワーが売上に効く割合が上がった。", "good"); bought("フォロワー変換率 Lv" + S.convLv, d, "stage", i); afterBuy(i); } : null);
+          actions.push(S.priceLv < 3 ? function(){ var d = "販売単価 ×" + priceMult().toFixed(2) + " → ×" + (1 + (S.priceLv+1)*0.35).toFixed(2); S.money -= buyPrice(PRICE_LV_PRICES[S.priceLv]); S.priceLv++; log("販売単価が Lv" + S.priceLv + " に。全売上が単価 ×" + priceMult().toFixed(2) + " で計算される。", "good"); bought("販売単価 Lv" + S.priceLv, d, "stage", i); afterBuy(i); } : null);
+          actions.push(S.convLv < 3 ? function(){ var d = "フォロワー変換 ×" + convMult().toFixed(2) + " → ×" + (1 + (S.convLv+1)*0.45).toFixed(2); S.money -= buyPrice(CONV_PRICES[S.convLv]); S.convLv++; log("フォロワー変換率が Lv" + S.convLv + " に。フォロワーが売上に効く割合が上がった。", "good"); bought("フォロワー変換率 Lv" + S.convLv, d, "stage", i); afterBuy(i); } : null);
         }
         var btns = $("sheet").querySelectorAll("[data-buybtn]");
         for (var k=0;k<btns.length && k<actions.length;k++){
@@ -2469,7 +3163,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + '<div class="sh-sub">要約精度 ' + Math.round(mailAcc()*100) + "%。要約が間違っていると下書きまで全部ズレて、送信事故になる。自動化が1つ終わるごとに、工程1〜4の全botが power +1.0 育つ（全提案の質・速度・レンジに効く）。4つすべて終わると DISPLAY 6 が解禁。<br><b style=\"color:var(--gold)\">価格帯は $5,800〜$22,000（工程1〜4の強化・単品最大 $4,500 より一段上）</b> — 最安の連携モデルでも天井を明確に上回る。ここから先の買い物は桁が変わる。</div>"
           + buyBannerHtml() + recoBannerHtml();
         h += groupHead("質を上げる — 連携モデル", "要約精度が一段ごとに大きく上がる。精度が低いうちは、要約の取り違えが下書きまで伝播して事故になる");
-        if (S.mailTier < 4) h += upRow(["連携モデル v2","連携モデル v3","連携モデル v4","連携モデル v5（高精度）"][S.mailTier], "要約の取り違え事故が減る。メールの読みが当たるようになる。", MAIL_TIER_NAME(), "乗り換える", money(MAIL_TIER_PRICES[S.mailTier]), S.money >= MAIL_TIER_PRICES[S.mailTier], false, true,
+        if (S.mailTier < 4) h += upRow(["連携モデル v2","連携モデル v3","連携モデル v4","連携モデル v5（高精度）"][S.mailTier], "要約の取り違え事故が減る。メールの読みが当たるようになる。", MAIL_TIER_NAME(), "乗り換える", money(MAIL_TIER_PRICES[S.mailTier]), S.money >= buyPrice(MAIL_TIER_PRICES[S.mailTier]), false, true,
           { delta:"要約精度 " + Math.round(mailAcc()*100) + "% → " + Math.round(clamp(0.52 + (S.mailTier+1)*0.115, 0, 0.97)*100) + "%", jam:jam && mailAcc() < 0.8, reco:recoRow === "tier", tier:tierChip(MAIL_TIER_PRICES[S.mailTier]), priceNum:MAIL_TIER_PRICES[S.mailTier] });
         else h += upRow(MAIL_TIER_NAME(), "最高精度。", "", "利用中", "—", false, true, false);
         h += groupHead("自動化する — 4つの工程", "Keigo が工程を代行する。1つ自動化するごとに全botも育つので、詰まっている時ほど効く");
@@ -2477,7 +3171,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var descs = ["迷惑メールの振り分けを Keigo が代行する。","要約の承認を代行する。精度は連携モデル次第。","下書きの承認を代行する。","送信前の最終チェックを代行する。最後の関門が自動になる。"];
         for (var k=0;k<4;k++){
           if (S.mailAuto[k]) h += upRow(names[k], descs[k], "", "自動化済み", "✓", false, true, false);
-          else if (k === 0 || S.mailAuto[k-1]) h += upRow(names[k], descs[k], "", "自動化する", money(MAIL_AUTO_PRICES[k]), S.money >= MAIL_AUTO_PRICES[k], false, true,
+          else if (k === 0 || S.mailAuto[k-1]) h += upRow(names[k], descs[k], "", "自動化する", money(MAIL_AUTO_PRICES[k]), S.money >= buyPrice(MAIL_AUTO_PRICES[k]), false, true,
             { delta:"この工程が自動化 ＋ 全bot 連携ボーナス +" + mailBoost().toFixed(1) + " → +" + (mailBoost() + 1).toFixed(1), jam:jam && k === nextAuto, reco:recoRow === "auto" + k, tier:tierChip(MAIL_AUTO_PRICES[k]), priceNum:MAIL_AUTO_PRICES[k] });
           else h += upRow(names[k], "前の工程の自動化が先。", "", "ロック中", money(MAIL_AUTO_PRICES[k]), false, false, false);
         }
@@ -2485,13 +3179,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         openSheet(h);
         var btns = $("sheet").querySelectorAll("[data-buybtn]");
         var idx = 0;
-        if (S.mailTier < 4){ if (!btns[idx].disabled) btns[idx].addEventListener("click", function(){ var b0 = Math.round(mailAcc()*100); S.money -= MAIL_TIER_PRICES[S.mailTier]; S.mailTier++; var d = "要約精度 " + b0 + "% → " + Math.round(mailAcc()*100) + "%"; log("Keigo の連携モデルを上げた。要約精度 " + Math.round(mailAcc()*100) + "%。", "good"); bought(MAIL_TIER_NAME(), d, "mail", 0); afterBuy(-1); }); idx++; }
+        if (S.mailTier < 4){ if (!btns[idx].disabled) btns[idx].addEventListener("click", function(){ var b0 = Math.round(mailAcc()*100); S.money -= buyPrice(MAIL_TIER_PRICES[S.mailTier]); S.mailTier++; var d = "要約精度 " + b0 + "% → " + Math.round(mailAcc()*100) + "%"; log("Keigo の連携モデルを上げた。要約精度 " + Math.round(mailAcc()*100) + "%。", "good"); bought(MAIL_TIER_NAME(), d, "mail", 0); afterBuy(-1); }); idx++; }
         else idx++;
         for (var j=0;j<4;j++){
           var b = btns[idx]; idx++;
           if (S.mailAuto[j] || !b) continue;
           if (j > 0 && !S.mailAuto[j-1]) continue;
-          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ var d = "全bot 連携ボーナス +" + mailBoost().toFixed(1) + " → +" + (mailBoost() + 1).toFixed(1); S.money -= MAIL_AUTO_PRICES[jj]; S.mailAuto[jj] = 1; log("メールの「" + MAIL_STEP_NAMES[jj] + "」を自動化。工程1〜4の全botが power +1.0 育った。" + (S.mailAuto.every(function(x){return x;}) ? " DISPLAY 6 が買える！" : ""), "gold"); bought(names[jj], d, "mail", 0); afterBuy(-1); renderResearch(); }); })(j);
+          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ var d = "全bot 連携ボーナス +" + mailBoost().toFixed(1) + " → +" + (mailBoost() + 1).toFixed(1); S.money -= buyPrice(MAIL_AUTO_PRICES[jj]); S.mailAuto[jj] = 1; log("メールの「" + MAIL_STEP_NAMES[jj] + "」を自動化。工程1〜4の全botが power +1.0 育った。" + (S.mailAuto.every(function(x){return x;}) ? " DISPLAY 6 が買える！" : ""), "gold"); bought(names[jj], d, "mail", 0); afterBuy(-1); renderResearch(); }); })(j);
         }
         bindClose();
       }
@@ -2503,26 +3197,26 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + '<div class="sh-sub">調査の4段階（対象→場所→方法→解釈）を自動化できる。4つすべて終わると DISPLAY 7 が解禁。調査モデルを上げると、結論の品質ボーナスが段で増える（現在 +' + (6 + S.resTier*4) + "）。<br><b style=\"color:var(--gold)\">価格帯はメーラーのさらに一段上（$11,000〜$48,000）</b> — 工程1〜4とは桁違いの世界。</div>"
           + buyBannerHtml() + recoBannerHtml();
         h += groupHead("質を上げる — 調査モデル", "結論の品質ボーナスが大きく増える。次の制作の想定品質にそのまま乗るので、出荷の結果発表で差が出る");
-        if (S.resTier < 3) h += upRow("調査モデル v" + (S.resTier+2), "結論の質が上がる。ストリームの tok/s も跳ねる。", "v" + (S.resTier+1), "上げる", money(RES_TIER_PRICES[S.resTier]), S.money >= RES_TIER_PRICES[S.resTier], false, true,
+        if (S.resTier < 3) h += upRow("調査モデル v" + (S.resTier+2), "結論の質が上がる。ストリームの tok/s も跳ねる。", "v" + (S.resTier+1), "上げる", money(RES_TIER_PRICES[S.resTier]), S.money >= buyPrice(RES_TIER_PRICES[S.resTier]), false, true,
           { delta:"品質ボーナス +" + (6 + S.resTier*4) + " → +" + (6 + (S.resTier+1)*4) + "（次作の想定品質に加算）", jam:jam, tier:tierChip(RES_TIER_PRICES[S.resTier]), priceNum:RES_TIER_PRICES[S.resTier] });
         else h += upRow("調査モデル v4", "最高精度。", "v4", "MAX", "—", false, true, false);
         h += groupHead("自動化する — 4段階", "対象→場所→方法→解釈の決定を Scout-9 が代行する。調査が勝手に回り、インサイトが切れなくなる");
         var names = ["対象決めの自動化","場所選びの自動化","方法選びの自動化","解釈の自動化"];
         for (var k=0;k<4;k++){
           if (S.resAuto[k]) h += upRow(names[k], "", "", "自動化済み", "✓", false, true, false);
-          else if (k === 0 || S.resAuto[k-1]) h += upRow(names[k], "この段階の決定を Scout-9 が代行する。", "", "自動化する", money(RES_AUTO_PRICES[k]), S.money >= RES_AUTO_PRICES[k], false, true,
+          else if (k === 0 || S.resAuto[k-1]) h += upRow(names[k], "この段階の決定を Scout-9 が代行する。", "", "自動化する", money(RES_AUTO_PRICES[k]), S.money >= buyPrice(RES_AUTO_PRICES[k]), false, true,
             { delta:"「" + RES_STEPS[k].k + "」の決定が自動化される", tier:tierChip(RES_AUTO_PRICES[k]), priceNum:RES_AUTO_PRICES[k] });
           else h += upRow(names[k], "前の段階の自動化が先。", "", "ロック中", money(RES_AUTO_PRICES[k]), false, false, false);
         }
         h += '<button type="button" class="sh-close" data-close>閉じる</button>';
         openSheet(h);
         var btns = $("sheet").querySelectorAll("[data-buybtn]"), idx = 0;
-        if (S.resTier < 3){ if (!btns[idx].disabled) btns[idx].addEventListener("click", function(){ var d = "品質ボーナス +" + (6 + S.resTier*4) + " → +" + (6 + (S.resTier+1)*4); S.money -= RES_TIER_PRICES[S.resTier]; S.resTier++; log("Scout-9 の調査モデルを v" + (S.resTier+1) + " にした。", "good"); bought("調査モデル v" + (S.resTier+1), d, "research", 0); afterBuy(-1); }); idx++; } else idx++;
+        if (S.resTier < 3){ if (!btns[idx].disabled) btns[idx].addEventListener("click", function(){ var d = "品質ボーナス +" + (6 + S.resTier*4) + " → +" + (6 + (S.resTier+1)*4); S.money -= buyPrice(RES_TIER_PRICES[S.resTier]); S.resTier++; log("Scout-9 の調査モデルを v" + (S.resTier+1) + " にした。", "good"); bought("調査モデル v" + (S.resTier+1), d, "research", 0); afterBuy(-1); }); idx++; } else idx++;
         for (var j=0;j<4;j++){
           var b = btns[idx]; idx++;
           if (S.resAuto[j] || !b) continue;
           if (j > 0 && !S.resAuto[j-1]) continue;
-          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ S.money -= RES_AUTO_PRICES[jj]; S.resAuto[jj] = 1; log("市場調査の「" + RES_STEPS[jj].k + "」を自動化。" + (S.resAuto.every(function(x){return x;}) ? " DISPLAY 7 が買える！" : ""), "gold"); bought(names[jj], "「" + RES_STEPS[jj].k + "」の決定が自動化", "research", 0); afterBuy(-1); renderLive(); }); })(j);
+          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ S.money -= buyPrice(RES_AUTO_PRICES[jj]); S.resAuto[jj] = 1; log("市場調査の「" + RES_STEPS[jj].k + "」を自動化。" + (S.resAuto.every(function(x){return x;}) ? " DISPLAY 7 が買える！" : ""), "gold"); bought(names[jj], "「" + RES_STEPS[jj].k + "」の決定が自動化", "research", 0); afterBuy(-1); renderLive(); }); })(j);
         }
         bindClose();
       }
@@ -2537,7 +3231,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var names = ["アップデート判断の自動化","イベント判断の自動化","コミュニティ対応の自動化"];
         for (var k=0;k<3;k++){
           if (S.liveAuto[k]) h += upRow(names[k], "", "", "自動化済み", "✓", false, true, false);
-          else h += upRow(names[k], "この運営判断を Roadie が代行する。", "", "自動化する", money(LIVE_AUTO_PRICES[k]), S.money >= LIVE_AUTO_PRICES[k], false, true,
+          else h += upRow(names[k], "この運営判断を Roadie が代行する。", "", "自動化する", money(LIVE_AUTO_PRICES[k]), S.money >= buyPrice(LIVE_AUTO_PRICES[k]), false, true,
             { delta:"「" + LIVE_TYPES[k].name + "」の判断が自動化される", jam:jam && k === nextAuto, tier:tierChip(LIVE_AUTO_PRICES[k]), priceNum:LIVE_AUTO_PRICES[k] });
         }
         h += groupHead("判断を楽にする — 人間に残る仕事", "自動化できないものは、楽にもならない。それがこの仕事の最後の砦");
@@ -2547,7 +3241,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var btns = $("sheet").querySelectorAll("[data-buybtn]");
         for (var j=0;j<3;j++){
           var b = btns[j]; if (!b || S.liveAuto[j]) continue;
-          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ S.money -= LIVE_AUTO_PRICES[jj]; S.liveAuto[jj] = 1; log("ライブ運営の「" + LIVE_TYPES[jj].name + "」を自動化。", "gold"); bought(names[jj], "「" + LIVE_TYPES[jj].name + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(j);
+          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ S.money -= buyPrice(LIVE_AUTO_PRICES[jj]); S.liveAuto[jj] = 1; log("ライブ運営の「" + LIVE_TYPES[jj].name + "」を自動化。", "gold"); bought(names[jj], "「" + LIVE_TYPES[jj].name + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(j);
         }
         bindClose();
       }
@@ -2557,9 +3251,72 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       /* ---- M&A ---- */
       function maPoints(){
-        return Math.max(0, Math.floor(S.lifetimeEarned/600) + S.shipped*2 + Math.floor(S.followers/40));
+        var base = Math.max(0, Math.floor(S.lifetimeEarned/600) + S.shipped*2 + Math.floor(S.followers/40));
+        var bonus = 1;
+        if (eq("oath")) bonus += 0.3 * masteryMult("oath"); /* 手書きの誓い： 売却pt +30% */
+        if (eq("ghost")) bonus += 0.5 * masteryMult("ghost"); /* 前社の亡霊： 売却pt +50% */
+        return Math.round(base * bonus) + (eq("ghost") ? Math.floor((S.ghostSeeds || 0) / 2) : 0); /* 前社メールの種： 2個で+1pt */
       }
       var maArmed = false;
+      function shuffledOrder(){
+        var a = [0,1,2,3];
+        for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+        if (a.join(",") === "0,1,2,3") return shuffledOrder();
+        return a;
+      }
+      /* レリックの付け替え（次の事業から効く）。排他ペアは理由つきで止める */
+      function toggleEquip(key){
+        var d = relicDef(key); if (!d || (META.relics[key] || 0) < 1) return;
+        var eqp = META.equip;
+        var isOn = eqp.persona === key || eqp.curse === key || eqp.gear.indexOf(key) >= 0;
+        if (isOn){
+          if (eqp.persona === key) eqp.persona = null;
+          if (eqp.curse === key) eqp.curse = null;
+          eqp.gear = eqp.gear.filter(function(k){ return k !== key; });
+          openMA(); return;
+        }
+        var all = loadoutKeys(eqp);
+        for (var i=0;i<RELIC_EXCLUDES.length;i++){
+          var a = RELIC_EXCLUDES[i][0], b = RELIC_EXCLUDES[i][1];
+          if ((key === a && all.indexOf(b) >= 0) || (key === b && all.indexOf(a) >= 0)){
+            toast(RELIC_EXCLUDES[i][2], "bad");
+            log("装備できなかった： " + RELIC_EXCLUDES[i][2], "bad");
+            return;
+          }
+        }
+        if (d.slot === "persona"){ eqp.persona = key; }
+        else if (d.slot === "curse"){
+          if (!curseUnlocked()){ toast("呪物枠は転生を2回完了した後の3周目から解放される"); return; }
+          eqp.curse = key;
+        } else {
+          if (eqp.gear.length >= gearSlotsMax()){ toast("装備枠がいっぱい（" + gearSlotsMax() + "枠）— 何か外すか、枠を拡張する"); return; }
+          eqp.gear.push(key);
+        }
+        beep(600, 900, 0.08, "square");
+        openMA();
+      }
+      function relicCardHtml(r){
+        var lv = META.relics[r.key] || 0;
+        var owned = lv >= 1, maxed = lv >= r.max;
+        var cost = maxed ? null : r.costs[lv];
+        var equippedNext = META.equip.persona === r.key || META.equip.curse === r.key || META.equip.gear.indexOf(r.key) >= 0;
+        var equippedNow = S && S.loadout && loadoutKeys(S.loadout).indexOf(r.key) >= 0;
+        var rank = masteryRank(r.key);
+        var rankTxt = owned ? "熟練度： 装備 " + masteryCount(r.key) + " 回" + (rank >= 2 ? " ・ ランク " + ["","I","II","III"][rank] + "（数値効果 +" + (rank >= 3 ? "100" : "50") + "%）" : " ・ ランク I") : "未所持";
+        var slotLabel = r.slot === "persona" ? "人格枠" : r.slot === "curse" ? "呪物枠" : "装備枠";
+        var html = '<div class="relic' + (equippedNow ? " equipped" : "") + '"><div class="rl-name"><span class="rl-slot ' + r.slot + '">' + slotLabel + "</span>" + esc(r.name) + "</div>"
+          + (r.max > 1 ? '<div class="rl-pips">' + "●".repeat(lv) + "○".repeat(r.max - lv) + " Lv" + lv + "</div>" : "")
+          + '<div class="rl-eff">' + esc(r.eff) + "</div>"
+          + '<div class="rl-rank">' + (equippedNow ? "▶ この事業で効いている ／ " : equippedNext ? "次の事業の装備に入っている ／ " : "") + rankTxt + "</div>"
+          + '<div class="rl-btns">';
+        if (!maxed) html += '<button type="button" class="buy-btn" data-buyrelic="' + r.key + '" ' + (META.pt < cost ? "disabled" : "") + ">" + (owned ? "Lvを上げる" : "購入＝所有") + "<small>" + cost + " pt</small></button>";
+        else html += '<button type="button" class="buy-btn owned" disabled>MAX<small>—</small></button>';
+        if (owned){
+          if (r.slot === "curse" && !curseUnlocked()) html += '<button type="button" class="eq-btn" disabled>3周目から装備可</button>';
+          else html += '<button type="button" class="eq-btn' + (equippedNext ? " on" : "") + '" data-equip="' + r.key + '">' + (equippedNext ? "装備中（外す）" : "装備する") + "</button>";
+        }
+        return html + "</div></div>";
+      }
       function openMA(){
         sheetKind = "ma"; maArmed = false;
         var pt = maPoints();
@@ -2567,35 +3324,71 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var ratioTxt = (avgInc > 0 && nxtP > 0) ? "1本あたり収入 " + money(avgInc) + " ／ 次の購入 " + money(nxtP) + "（約" + (nxtP/avgInc).toFixed(1) + "本分）" + (nxtP > avgInc*8 ? " — <b>8倍超： ここが転生の提示地点</b>" : "") : "最初の1本を出荷すると、売却額と「次の購入まで何本か」がここに出る";
         var nextRelic = RELICS.filter(function(r){ return (META.relics[r.key]||0) < r.max; })[0];
         var h = "<h2>🏢 M&amp;A — 事業を売却して、新規事業を始める</h2>"
-          + '<div class="sh-sub">会社を売り払い、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>周回の形を変えるものだけ</b>（DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
+          + '<div class="sh-sub">会社を売り払い、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大4／呪物枠1）。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
           + '<div class="stat-grid">'
           + '<div class="stat-cell"><div class="sc-k">累計売上</div><div class="sc-v">' + money(S.lifetimeEarned) + "</div></div>"
           + '<div class="stat-cell"><div class="sc-k">出荷したゲーム</div><div class="sc-v">' + S.shipped + " 本</div></div>"
           + '<div class="stat-cell"><div class="sc-k">フォロワー</div><div class="sc-v">' + S.followers.toLocaleString("en-US") + "</div></div>"
           + '<div class="stat-cell"><div class="sc-k">画面使用率</div><div class="sc-v">' + screenUsed() + " / 4</div></div></div>"
           + '<div class="sh-sub">このランで得られる買収pt： <b style="color:var(--gold);font-size:16px">' + pt + " pt</b> ／ 所持 " + META.pt + " pt</div>"
-          + '<div class="sh-sec">レリック（置き土産） — 今買っても次の事業から効く</div><div class="relic-grid">';
-        RELICS.forEach(function(r){
-          var lv = META.relics[r.key] || 0;
-          var maxed = lv >= r.max;
-          var cost = maxed ? null : r.costs[lv];
-          h += '<div class="relic"><div class="rl-name">' + esc(r.name) + '</div><div class="rl-pips">' + "●".repeat(lv) + "○".repeat(r.max - lv) + '</div><div class="rl-eff">' + esc(r.eff) + "</div>"
-            + '<button type="button" class="buy-btn" data-relic="' + r.key + '" ' + (maxed || META.pt < cost ? "disabled" : "") + ">" + (maxed ? "MAX" : "買う") + "<small>" + (maxed ? "—" : cost + " pt") + "</small></button></div>";
-        });
-        h += "</div>"
+          + '<div class="sh-sec">レリックシート — 購入＝所有／装備は「次の事業から」効く</div>'
+          + '<div class="slot-note">この事業で効いている装備： <b>' + (loadoutKeys(S.loadout).map(function(k){ var d = relicDef(k); return d ? esc(d.name) : k; }).join("／") || "なし") + '</b><br>装備内容は事業開始時にその周回へ固定される。ここで付け替えても、今の事業の効果は変わらない。</div>'
+          + '<div class="sh-sec">人格枠（1つだけ装備可）</div><div class="relic-grid">'
+          + RELICS.filter(function(r){ return r.slot === "persona"; }).map(relicCardHtml).join("")
+          + '</div><div class="sh-sec">装備枠（' + META.equip.gear.length + " / " + gearSlotsMax() + " 枠）"
+          + (META.gearExt < 2 ? ' <button type="button" class="mini-btn gold" data-gearext>枠を拡張する（' + (META.gearExt + 3) + "枠目）— " + GEAR_SLOT_COSTS[META.gearExt] + " pt</button>" : " — 最大まで拡張済み")
+          + '</div><div class="relic-grid">'
+          + RELICS.filter(function(r){ return r.slot === "gear"; }).map(relicCardHtml).join("")
+          + "</div>";
+        if ((META.relics.oath || 0) >= 1){
+          h += '<div class="slot-note">✍ 手書きの誓い — 手書き対象の工程： '
+            + [0,1,2,3].map(function(si){ return '<button type="button" class="mini-btn' + (META.oathStage === si ? " on" : "") + '" data-oathstage="' + si + '">工程' + (si+1) + " " + esc(STAGES[si].bot) + "</button>"; }).join(" ")
+            + "<br>この工程は自動判断が一切効かず、受け入れた時の品質寄与にボーナスが付く（次の事業から反映）。</div>";
+        }
+        if ((META.relics.shuffle || 0) >= 1){
+          h += '<div class="slot-note">🔀 工程シャッフル許可証： 現在 <b>' + (META.shuffleOn ? "ON（順番： " + (META.shuffleOrder ? META.shuffleOrder.map(function(x){ return x+1; }).join("→") : "—") + "）" : "OFF") + '</b> '
+            + '<button type="button" class="mini-btn' + (META.shuffleOn ? " on" : "") + '" data-shuffle-toggle>' + (META.shuffleOn ? "OFFにする" : "ONにする") + '</button> '
+            + '<button type="button" class="mini-btn" data-shuffle-reroll>再シャッフル</button>'
+            + "<br>ON のまま事業を始めると、工程1〜4の順番がこの並びで固定される。</div>";
+        }
+        h += '<div class="sh-sec">呪物枠（1つだけ装備可）' + (curseUnlocked() ? "" : " — 転生を2回完了した後の3周目から解放（現在 " + (META.runs || 0) + " 回完了）") + '</div><div class="relic-grid">'
+          + RELICS.filter(function(r){ return r.slot === "curse"; }).map(relicCardHtml).join("")
+          + "</div>"
           + '<button type="button" class="ma-big" id="maExec">M&amp;Aを実行して新規事業を始める<small>このランで ' + pt + " pt を獲得（まずレリック購入に使ってもよい）</small></button>"
           + '<button type="button" class="sh-close" data-close>やめておく（この事業を続ける）</button>';
         openSheet(h);
-        var rb = $("sheet").querySelectorAll("[data-relic]");
+        var rb = $("sheet").querySelectorAll("[data-buyrelic]");
         for (var k=0;k<rb.length;k++) rb[k].addEventListener("click", function(){
-          var key = this.getAttribute("data-relic");
-          var r = null; RELICS.forEach(function(x){ if (x.key === key) r = x; });
+          var key = this.getAttribute("data-buyrelic");
+          var r = relicDef(key);
           var lv = META.relics[key] || 0;
           if (!r || lv >= r.max || META.pt < r.costs[lv]) return;
           META.pt -= r.costs[lv]; META.relics[key] = lv + 1;
           beep(700, 1050, 0.12, "square");
+          log("レリックを所有した： " + r.name + (lv + 1 > 1 ? " Lv" + (lv + 1) : "") + "（装備すると次の事業から効く）", "gold");
           openMA();
         });
+        var eb = $("sheet").querySelectorAll("[data-equip]");
+        for (var e2=0;e2<eb.length;e2++) eb[e2].addEventListener("click", function(){ toggleEquip(this.getAttribute("data-equip")); });
+        var gx = $("sheet").querySelector("[data-gearext]");
+        if (gx) gx.addEventListener("click", function(){
+          var cost = GEAR_SLOT_COSTS[META.gearExt];
+          if (META.pt < cost){ toast("買収ptが足りない"); return; }
+          META.pt -= cost; META.gearExt++;
+          log("レリック装備枠を拡張した — " + gearSlotsMax() + "枠になった。", "gold");
+          beep(700, 1050, 0.12, "square");
+          openMA();
+        });
+        var os = $("sheet").querySelectorAll("[data-oathstage]");
+        for (var o2=0;o2<os.length;o2++) os[o2].addEventListener("click", function(){ META.oathStage = parseInt(this.getAttribute("data-oathstage"), 10); openMA(); });
+        var sft = $("sheet").querySelector("[data-shuffle-toggle]");
+        if (sft) sft.addEventListener("click", function(){
+          META.shuffleOn = !META.shuffleOn;
+          if (META.shuffleOn && !META.shuffleOrder) META.shuffleOrder = shuffledOrder();
+          openMA();
+        });
+        var sfr = $("sheet").querySelector("[data-shuffle-reroll]");
+        if (sfr) sfr.addEventListener("click", function(){ META.shuffleOrder = shuffledOrder(); META.shuffleOn = true; openMA(); });
         $("maExec").addEventListener("click", function(){
           if (!maArmed){
             maArmed = true;
@@ -2624,6 +3417,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + "<b>ゴールと転生。</b> 4/4に届いたら（届かなくても）<b>M&Aで事業を売却</b>でき、買収ptでレリックを買って全然違う遊び方の新規事業を始められる。売却額とレリック獲得数はトップバーに常時表示され、次の購入価格が1本の収入の8倍を超えると転生が提示される。レリックは周回の形を変える3種だけ（DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率）。価格改定など、最後まで自動化できない仕事も残る。<br>"
           + "<b>新しい軸。</b> Gateには専用軸<b>審査対策</b>（落ちた時の品質ペナルティ -4→-2→0、再提出も短縮。リスク表示は実確率で、考え直すと目に見えて動く）。Hypeの画面には<b>販売単価</b>と<b>フォロワー変換率</b>（収入側の軸）、各工程には<b>検証LLM</b>（想定レンジの信頼性↑）。自動判断Lv2は一律基準ではなく<b>実績ベースの採用基準</b>で締める。DISPLAY 6の調査成果には<b>売上倍率</b>が明示される。<br>"
           + "<b>メールはメリットで回す。</b> 送信完了には確実な特典（フォロワー増＋評判＝全売上に効く）が付き、見送りは罰ではなく「見逃した特典」として見えるだけ。要約には<b>原文との一致度</b>が数値で出る。自動化済みの工程は高速の要約ログ表示になり、待つのは自分の判断がある工程だけ。<br>"
+          + "<b>レリックは装備制。</b> M&A画面のレリックシートで「購入＝所有」し、人格枠1／装備枠（初期2、拡張で最大4）／呪物枠1（3周目から）に装備したものだけが<b>次の事業から</b>効く。事業中は付け替えても効果は変わらない。同じレリックを3回・8回装備すると熟練度ランクII／IIIに上がり、数値効果が+50%／+100%になる。同時装備できない組み合わせもある（理由はシートに出る）。<br>"
+          + "<b>調査は噛み合わせ。</b> DISPLAY 6は対象×場所×方法の組み合わせで<b>根拠納得度</b>が決まり、高い時だけ強いインサイト（次作のGateリスク−10など）が出る。方法には偏り・信頼度・標本数があり、発売後の答え合わせで<b>方法ごとの生涯的中率</b>が貯まる。各段階は1回だけ<b>深掘り</b>できる。<br>"
+          + "<b>運営は地雷と人日。</b> DISPLAY 7では、上流で受け入れた危ない判断（残バグの多い方針、リスクの高い文面、メール事故）が<b>地雷</b>として運営キューに回ってくる。放置すると損害が育ち、やがて炎上する。運営の受け入れは<b>人日</b>を消費し、自動化は「自動で決める」ではなく<b>信頼度閾値</b>で決まる（閾値未満は人間に回る）。価格改定は3択、作品の終わりには締め方の判断がある。<br>"
           + "<b>LLMには個性がある。</b> Pitch-1は自信過剰な企画屋、Forgeは心配性な完璧主義者、Gateは規約オタクの門番、Hypeはテンションで殴る宣伝屋。提案カードの <b>AI SLOP</b> 欄には、根拠のない自信とバズワードが無加工で垂れ流される。数字（賭け金）だけは本物なので、笑いながら数字で判断すること。<br>"
           + "<b>読みの材料。</b> 提案には<b>想定品質のレンジ</b>が出る（幅はLLMの質で決まる。弱いLLMほど幅が広く、読みにくい）。各botの<b>実績（的中率・平均品質）</b>、世界情勢のブームや販売中タイトルとの<b>ジャンルの被り</b>も判断軸になる。そして作業ストリームの<b>独り言と sampling の温度</b>には、提案の出来を示す兆候（テル）が滲む — temp が低く候補が早く収束する時は手応えがあり、発散している時は怪しい。出荷すると<b>結果発表</b>で想定と実際が突き合わされ、効いた判断が名前付きで返ってくる。月末のレシートには<b>今月の読み的中率</b>も載る。<br>"
           + "<b>借金になっても詰まない。</b> 資金がマイナスでも月額請求は猶予され、即終了にはならない（強制終了は -$5,000 から）。脱出手段は3つ： ①上の赤いボタン／ターミナル <b>loan</b> の緊急融資 +$1,500（月1回、余裕のある月末に自動返済） ②ターミナル <b>gig</b> の単発バイト +$120（3日に1回、いつでも使える最後の稼ぎ口） ③ターミナル <b>cut</b> で全クラウドを無料枠に戻し月額を消す（質は下がる）。<br>"
@@ -2648,6 +3444,12 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var maValEl = $("tbMAVal"), maPtEl = $("tbMAPt");
         if (maValEl) maValEl.textContent = money(S.lifetimeEarned);
         if (maPtEl) maPtEl.textContent = "+" + maPoints() + " pt";
+        /* 現在効いている装備をトップバーで分かるようにする */
+        var loEl = $("tbLoadoutVal");
+        if (loEl){
+          var loNames = loadoutKeys(S.loadout).map(function(k){ var d = relicDef(k); return d ? d.name.split("（")[0] : k; });
+          loEl.textContent = loNames.length ? loNames.join("／") : "なし";
+        }
         /* 次の購入価格が1本の収入の8倍超の地点で「売ると次の周回で○○が変わる」を提示 */
         var co = $("maCallout");
         if (co){
@@ -2816,23 +3618,34 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             if (now - st.workStart >= st.workDur) finishWork(i);
           } else if (st.mode === "decide" && st.auto >= 1 && st.autoAt && now >= st.autoAt){
             st.autoAt = 0;
-            var pr = st.proposal;
-            var est = pr.kind === 0 ? (pr.g1 + pr.g2 + pr.g3)/3
-              : pr.kind === 1 ? 100 - pr.plan.leave*6 - pr.plan.days*2
-              : pr.kind === 2 ? 100 - pr.risk*1.6
-              : pr.mult * 55;
-            /* 自動判断Lv2は精度に寄せる（調整4）： 実績ベースの採用基準。
-               このbotの過去の的中率を見て基準を締め直し、企画は最も弱い数字で保守的に見る */
-            var thr = 52;
-            if (st.auto >= 2){
-              var bs = S.botStats[i];
-              var rate = (bs && bs.judged >= 3) ? bs.hit / bs.judged : 0.55;
-              thr = Math.round(64 - rate * 24); /* 的中率が高いbotは任せ、低いbotは厳しく */
-              if (pr.kind === 0) est = Math.min(pr.g1, pr.g2, pr.g3) * 0.6 + est * 0.4;
-              if (pr.kind === 2) est = 100 - pr.risk * 1.9;
+            /* 手書きの誓い： 手書き対象の工程は自動判断が一切効かない */
+            if (eq("oath") && S.oathStage === i){ /* 人間の判断を待つ */ }
+            else if (eq("allnight")){ decide(i, 1, true); } /* 徹夜神話： A案で自動的に進む */
+            else if (eq("manual") && META.manualHist[i] && META.manualHist[i].tot >= 5){
+              /* 社内マニュアル： プレイヤー自身の過去の手動判断の受け入れ率を真似る */
+              var mrate = META.manualHist[i].acc / META.manualHist[i].tot;
+              if (Math.random() < mrate || st.rethinkLeft <= 0) decide(i, 1, true);
+              else decide(i, -1, true);
             }
-            if (est >= thr || st.rethinkLeft <= 0) decide(i, 1, true);
-            else decide(i, -1, true);
+            else {
+              var pr = st.proposal;
+              var est = pr.kind === 0 ? (pr.g1 + pr.g2 + pr.g3)/3
+                : pr.kind === 1 ? 100 - pr.plan.leave*6 - pr.plan.days*2
+                : pr.kind === 2 ? 100 - pr.risk*1.6
+                : pr.mult * 55;
+              /* 自動判断Lv2は精度に寄せる（調整4）： 実績ベースの採用基準。
+                 このbotの過去の的中率を見て基準を締め直し、企画は最も弱い数字で保守的に見る */
+              var thr = 52;
+              if (st.auto >= 2){
+                var bs = S.botStats[i];
+                var rate = (bs && bs.judged >= 3) ? bs.hit / bs.judged : 0.55;
+                thr = Math.round(64 - rate * 24); /* 的中率が高いbotは任せ、低いbotは厳しく */
+                if (pr.kind === 0) est = Math.min(pr.g1, pr.g2, pr.g3) * 0.6 + est * 0.4;
+                if (pr.kind === 2) est = 100 - pr.risk * 1.9;
+              }
+              if (est >= thr || st.rethinkLeft <= 0) decide(i, 1, true);
+              else decide(i, -1, true);
+            }
           }
         }
         /* mail auto-open: 自動化を買ったら Keigo が受信箱から次のメールを自分で開く。
@@ -2860,12 +3673,14 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (S.liveOwned && S.liveProp){
           var lexp = null;
           for (var li=0; li<S.games.length; li++) if (S.games[li].title === S.liveProp.gameTitle) lexp = S.games[li];
-          if (!lexp || lexp.daysLeft <= 0) discardLivePropExpired();
+          if (S.liveProp.mode !== "ending" && (!lexp || lexp.daysLeft <= 0)) discardLivePropExpired();
         }
         if (S.liveOwned && !S.liveProp && S.liveWorkEnd && now >= S.liveWorkEnd){ S.liveWorkEnd = 0; genLiveProp(); }
-        if (S.liveProp){
-          var lai = (S.liveProp.autoIdx != null ? S.liveProp.autoIdx : S.liveTypeIdx % 4);
-          if (lai < 3 && S.liveAuto[lai]){
+        /* 閾値自動化（項目9）： 自動化済みの種類でも、信頼度が閾値未満なら
+           自動処理せず人間の判断を待つ。閾値以上なら自動で受け入れる（人日は消費する） */
+        if (S.liveProp && S.liveProp.mode === "normal"){
+          var lai = S.liveProp.autoIdx;
+          if (lai != null && lai < 3 && S.liveAuto[lai] && (S.liveProp.conf || 0) >= (S.liveThreshold || 60) && S.liveManDays >= 1){
             if (!S.liveAutoAt) S.liveAutoAt = now + 500;
             else if (now >= S.liveAutoAt){ S.liveAutoAt = 0; liveDecide(1); }
           }
@@ -2885,7 +3700,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             if (world.genre && g.genre === world.genre && world.days > 0) wmult *= 1.5; /* ジャンルブーム */
             if (world.rival > 0) wmult *= 0.75; /* 競合大作・炎上で埋もれる */
             if (world.sale > 0) wmult *= 1.25; /* ストアセール */
-            var daily = g.q * 0.8 * g.promo * (1 + S.followers/500 * convMult()) * (g.trend ? 1.35 : 1) * decay * launch * wmult * priceMult() * totalSalesMult();
+            var daily = g.q * 0.8 * g.promo * (1 + S.followers/500 * convMult()) * (g.trend ? 1.35 : 1) * (g.badTrend ? 0.85 : 1) * (g.shuf ? 1 + 0.15 * masteryMult("shuffle") : 1) * (g.priceF || 1) * decay * launch * wmult * priceMult() * totalSalesMult();
             daily = Math.max(3, Math.round(daily * rand(0.85, 1.15))); /* 販売中は最低限の売上は立つ */
             g.earned += daily; earnedToday += daily; g.daysLeft--;
             var unitPrice = Math.max(3, Math.round(g.q * 0.55 * priceMult()));
@@ -2916,6 +3731,31 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             }
           }
           if (S.product) S.product.days++;
+          /* 運営の期まわり（項目9）： 人日の回復、地雷の成長と炎上、状態の漂移 */
+          if (S.liveOwned){
+            var sellingN = S.games.filter(function(g){ return g.daysLeft > 0; }).length;
+            S.liveManDays = Math.min(8, 4 + Math.max(0, sellingN - 1)); /* 基本4/期、複数売れていると増える */
+            S.games.forEach(function(g){
+              if (!g.mines) return;
+              for (var mi3 = g.mines.length - 1; mi3 >= 0; mi3--){
+                var mn2 = g.mines[mi3];
+                if (g.daysLeft > 0) mn2.weight += 2; /* 放置すると損害が育つ */
+                if (mn2.weight >= 20){
+                  g.mines.splice(mi3, 1);
+                  S.followers = Math.max(0, S.followers - 30);
+                  g.promo *= 0.85;
+                  S.liveState.temp = clamp(S.liveState.temp - 12, 0, 100);
+                  S.liveState.churn = clamp(S.liveState.churn + 4, 0, 100);
+                  if (eq("fuel")) S.cult += Math.round(15 * masteryMult("fuel"));
+                  log("炎上： 『" + g.title + "』の地雷「" + mn2.kind + "」を放置しすぎた — フォロワー −30、その作品の訴求が下がった。", "bad");
+                  toast("炎上 — 『" + g.title + "』の地雷が爆発した", "bad");
+                }
+              }
+            });
+            S.liveState.temp = clamp(S.liveState.temp + (50 - S.liveState.temp) * 0.05, 0, 100);
+            S.liveState.buzz = clamp(S.liveState.buzz - 1, 0, 100);
+            renderLive();
+          }
           /* mail arrivals — 届きすぎ対策： 確率を約1/3に落とし、間引き日を入れる */
           S.mailCooldown = Math.max(0, (S.mailCooldown||0) - 1);
           var activeGames = S.games.filter(function(g){return g.daysLeft>0;}).length;
