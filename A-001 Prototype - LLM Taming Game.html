@@ -887,7 +887,7 @@ var LIVE_TYPES = [
 var RELICS = [
 { key:"disp5", name:"DISPLAY 5 解禁済みで開始", max:1, costs:[3], eff:"新規事業が DISPLAY 5（LLM連携メーラー）設置済みで始まる。メールの周回が最初から回り、序盤の形が変わる"},
 { key:"gatepass", name:"Gate通過支援", max:2, costs:[2,4], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
-{ key:"income", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 ×1.25 / Lv（初動・日次売上とも）。周回の稼ぎ方が変わる"}
+{ key:"income", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 +25% / Lv（Lv3で ×1.75）。初動・日次売上とも。周回の稼ぎ方が変わる"}
 ];
 
 /* ================= state ================= */
@@ -911,7 +911,7 @@ stages: [newStage(), newStage(), newStage(), newStage()],
 product: null, nextProductAt: 0,
 games: [],
 mailOwned:false, mailTier:0, mailAuto:[0,0,0,0], mailQueue:[], mailCur:null,
-mailStep:0, mailProp:null, mailPropStep:-1, mailRethink:2, mailAutoAt:0, mailCooldown:0, mailFullDays:0, mailBuffs:{ bugCut:0, promoBoost:0},
+mailStep:0, mailProp:null, mailPropStep:-1, mailRethink:2, mailAutoAt:0, mailCooldown:0, mailFullDays:0, mailHold:false, mailBuffs:{ bugCut:0, promoBoost:0},
 resOwned:false, resTier:0, resAuto:[0,0,0,0], res:null, resAutoAt:0,
 buffs:{ trendGenre:null, trendGames:0, qualityPlus:0, promoDiscount:0, salesMult:0, salesGames:0},
 liveOwned:false, liveAuto:[0,0,0], liveProp:null, liveTypeIdx:0, liveWorkEnd:0, liveAutoAt:0,
@@ -1719,7 +1719,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function openMail(m){
         mailExpanded = true; /* 一覧から開いたら必ずフル表示で判断できる状態にする */
-        S.mailCur = m; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2;
+        S.mailCur = m; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2; S.mailHold = false;
         genMailProp();
         renderMail();
       }
@@ -1727,7 +1727,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var idx = S.mailQueue.indexOf(S.mailCur);
         if (idx >= 0) S.mailQueue.splice(idx, 1);
         if (note) log(note, cls || "");
-        S.mailCur = null; S.mailProp = null; S.mailStep = 0; S.mailPropStep = -1;
+        S.mailCur = null; S.mailProp = null; S.mailStep = 0; S.mailPropStep = -1; S.mailHold = false;
         renderMail(); renderTop();
       }
       /* ===== メールの考え直しも必ず変化する =====
@@ -1824,15 +1824,28 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function mailDecide(dir, byAuto){
         var m = S.mailCur, pr = S.mailProp;
         if (!m || !pr) return;
+        if (!byAuto) S.mailHold = false;
         S.decisions++;
         if (S.mailStep === 0){
           if (dir > 0){
-            if (pr.cls === "spam"){
-              if (m.id === "spam"){ log("迷惑メールを正しく振り分けた。", "good"); closeMail(); }
-              else { S.missedBonus++; S.followers = Math.max(0, S.followers - 2); toast("大事なメールを迷惑メールとして捨ててしまった… 送信特典も見逃した", "bad"); closeMail("大事なメールを誤って破棄した（見逃した特典として記録）。", "bad"); }
+            if (byAuto && pr.cls === "spam" && m.id !== "spam"){
+              /* 安全弁： 自動処理では大事なメールを捨てない。開いたまま保留し、人間の判断を待つ */
+              S.mailHold = true; S.mailAutoAt = 0; mailExpanded = true;
+              log("自動振り分けが大事なメールを迷惑メールと判定したため、自動で捨てずに保留した（あなたの判断待ち）。", "bad");
+              toast("重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）", "bad");
+              renderMail(); renderTop();
               return;
             }
-            if (pr.cls === "info"){ log("情報メールとして保管した。"); closeMail(); return; }
+            if (pr.cls === "spam"){
+              if (m.id === "spam"){ log("迷惑メールを正しく振り分けた。", "good"); closeMail(); }
+              else { S.missedBonus++; toast("大事なメールを迷惑メールとして捨ててしまった… 送信特典も見逃した", "bad"); closeMail("大事なメールを誤って破棄した（見逃した特典として記録）。", "bad"); }
+              return;
+            }
+            if (pr.cls === "info"){
+              if (m.id !== "spam"){ S.missedBonus++; log("返信が必要なメールを情報メールとして保管してしまった — 見逃した特典として記録（送信特典は得られなかった）。", "bad"); toast("見逃した特典： 返信が必要なメールを情報メールとして保管してしまった"); }
+              else log("情報メールとして保管した。");
+              closeMail(); return;
+            }
             S.mailStep = 1; genMailProp(); return;
           }
           if (S.mailRethink <= 0){ toast("これ以上分類し直せない"); return; }
@@ -1888,6 +1901,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + "解禁条件： 工程1〜4の自動判断Lv1（現在 " + autoN + " / 4）";
         }
         var cur = S.mailCur ? '<div class="ms-line">処理中： 『' + esc(S.mailCur.subject) + "』 — " + MAIL_STEP_NAMES[S.mailStep] + "（" + (S.mailStep+1) + " / 4）" + (S.mailOwned && S.mailAuto[S.mailStep] ? ' <b style="color:#7ee2a8">· Keigoが自動処理中</b>' : " · あなたの判断待ち") + "</div>" : "";
+        if (S.mailHold && S.mailCur) cur += '<div class="ms-line warn">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）</div>';
         var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 罰より先に、1件ごとの送信特典（フォロワー+7／評判+1）が溜まっている</div>'
           : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。捌くほどフォロワーと評判が積み上がる。</div>' : "";
         if (S.missedBonus > 0) warn += '<div class="ms-line amber">見逃した特典： ' + S.missedBonus + ' 件分（フォロワー約 +' + (S.missedBonus*7) + ' ／ 評判 +' + S.missedBonus + ' 相当）— 罰ではなく、捌けば得られた分</div>';
@@ -1978,6 +1992,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           accLabel = "送信する →"; accSmall = "取り返しはつかない"; rejLabel = "← 送信しない"; 
         }
         return '<div class="mm-from">✉ <b>' + esc(m.subject) + "</b> — " + esc(m.from) + "（" + esc(m.tag) + "）</div>"
+          + (S.mailHold && S.mailStep === 0 ? '<div class="ms-line warn" style="font-size:12px;line-height:1.6">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）。Keigo の振り分け案は「迷惑メール」ですが、実際の迷惑メールではない可能性があります。受け入れるか分類し直すかは、あなたが決めてください。</div>' : "")
           + '<div class="mm-body">' + esc(m.body) + "</div>"
           + '<div class="step-track">' + track + "</div>"
           + '<div class="prop-card" data-drag="mail:0">'
@@ -2183,10 +2198,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (!g){ S.liveWorkEnd = performance.now() + 2500; return; }
         var t = LIVE_TYPES[S.liveTypeIdx % 4];
         var props = {
-          "アップデート": { title:"『" + g.title + "』に小型アップデート", desc:"バグ修正と小コンテンツ追加。販売の息が長くなる。", cost:80, apply:function(){ g.daysLeft += 4; g.promo *= 1.1; } },
-          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, apply:function(){ g.promo *= 1.15; S.followers += 25; } },
-          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, apply:function(){ S.followers += 12; g.promo *= 1.05; } },
-          "価格改定": { title:"『" + g.title + "』をセール価格に", desc:"値下げで本数は伸びるが販売期間は縮む。ここは自動化できない — 最後まで人間の判断。", cost:0, apply:function(){ g.promo *= 1.3; g.daysLeft = Math.max(1, g.daysLeft - 2); } }
+          "アップデート": { title:"『" + g.title + "』に小型アップデート", desc:"バグ修正と小コンテンツ追加。販売の息が長くなる。", cost:80, effText:"販売期間 +4日 ／ その作品の訴求 ×1.10", apply:function(){ g.daysLeft += 4; g.promo *= 1.1; } },
+          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, effText:"その作品の訴求 ×1.15 ／ フォロワー +25", apply:function(){ g.promo *= 1.15; S.followers += 25; } },
+          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, effText:"フォロワー +12 ／ その作品の訴求 ×1.05", apply:function(){ S.followers += 12; g.promo *= 1.05; } },
+          "価格改定": { title:"『" + g.title + "』をセール価格に", desc:"値下げで本数は伸びるが販売期間は縮む。ここは自動化できない — 最後まで人間の判断。", cost:0, effText:"その作品の訴求 ×1.30 ／ 販売期間 −2日", apply:function(){ g.promo *= 1.3; g.daysLeft = Math.max(1, g.daysLeft - 2); } }
         };
         var p = props[t.name]; p.type = t.name; p.gameTitle = g.title;
         var ti = S.liveTypeIdx % 4;
@@ -2195,15 +2210,24 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (ti < 3 && S.liveAuto[ti]) S.liveAutoAt = performance.now() + 500;
         renderLive();
       }
+      function discardLivePropExpired(){
+        var p = S.liveProp; if (!p) return;
+        log("対象作品の販売が終了したため運営案は破棄された：" + p.type + "（『" + p.gameTitle + "』）", "bad");
+        S.liveProp = null; S.liveAutoAt = 0; S.liveTypeIdx++;
+        S.liveWorkEnd = performance.now() + 2000;
+        renderLive(); renderTop();
+      }
       function liveDecide(dir){
         var p = S.liveProp; if (!p) return;
+        var g0 = null;
+        for (var k0=0;k0<S.games.length;k0++) if (S.games[k0].title === p.gameTitle) g0 = S.games[k0];
+        if (!g0 || g0.daysLeft <= 0){ discardLivePropExpired(); return; }
         S.decisions++;
         if (dir < 0){ S.liveProp = null; S.liveTypeIdx++; S.liveWorkEnd = performance.now() + 1200; log("運営案を見送った：" + p.type + "（次の案は別の種類になる）"); renderLive(); return; }
         S.money -= p.cost;
-        var g = null;
-        for (var k=0;k<S.games.length;k++) if (S.games[k].title === p.gameTitle) g = S.games[k];
-        if (g) p.apply.call(p);
-        log("運営を実行： " + p.title + (p.cost ? "（-" + money(p.cost) + "）" : ""), "good");
+        var g = g0;
+        p.apply.call(p);
+        log("運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + "）", "good");
         beep(560, 840, 0.09, "square");
         S.liveTypeIdx++;
         S.liveProp = null; S.liveWorkEnd = performance.now() + 2000;
@@ -2243,7 +2267,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + '<div class="pc-top"><span class="pc-file">live_ops.json</span><span>Roadie · ' + esc(p.type) + '</span></div>'
             + '<div class="pc-title" style="font-size:14.5px">' + esc(p.title) + "</div>"
             + '<div class="pc-lines">' + esc(p.desc) + "</div>"
-            + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + "</b></span></div></div>"
+            + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + '</b></span><span class="stake">効果 <b>' + esc(p.effText || "") + "</b></span></div></div>"
             + '<div class="decide-row" style="margin-top:7px">'
             + '<button type="button" class="btn-rej" data-decide="live:0:-1">← 見送る<small>別の案を待つ</small></button>'
             + '<button type="button" class="btn-acc" data-decide="live:0:1">実行する →<small>' + esc(p.type) + "を実施</small></button></div>";
@@ -2818,7 +2842,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           genMailProp();
         }
         /* mail auto steps — 自動化を買った瞬間に開いていたメールにも効くよう、タイマ未セットならその場で仕掛ける */
-        if (S.mailCur && S.mailProp && S.mailOwned && S.mailAuto[S.mailStep]){
+        if (S.mailCur && S.mailProp && S.mailOwned && S.mailAuto[S.mailStep] && !S.mailHold){
           if (!S.mailAutoAt) S.mailAutoAt = now + 450;
           else if (now >= S.mailAutoAt){ S.mailAutoAt = 0; mailDecide(1, true); }
         }
@@ -2833,6 +2857,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (S.res && !S.res.prop) updateResStream();
         /* live ops — 同じ穴： 運営案が出た後に自動化を買っても liveAutoAt が立たず止まっていた。
            価格改定（autoIdx 3）だけは設計上ずっと手動 */
+        if (S.liveOwned && S.liveProp){
+          var lexp = null;
+          for (var li=0; li<S.games.length; li++) if (S.games[li].title === S.liveProp.gameTitle) lexp = S.games[li];
+          if (!lexp || lexp.daysLeft <= 0) discardLivePropExpired();
+        }
         if (S.liveOwned && !S.liveProp && S.liveWorkEnd && now >= S.liveWorkEnd){ S.liveWorkEnd = 0; genLiveProp(); }
         if (S.liveProp){
           var lai = (S.liveProp.autoIdx != null ? S.liveProp.autoIdx : S.liveTypeIdx % 4);
@@ -2936,7 +2965,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             toast("借金突入 — 緊急融資／単発バイト／節約 cut で脱出できる", "bad");
           }
           renderTop();
-          if (earnedToday > 0) renderLive();
+          if (earnedToday > 0){ renderLive(); renderResearch(); renderMail(); }
         }
       }
       setInterval(tick, 100);
