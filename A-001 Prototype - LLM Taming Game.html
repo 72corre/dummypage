@@ -515,10 +515,14 @@ max-width:min(440px,92vw); animation:toastin .25s ease-out;
 @keyframes toastin{ from{ opacity:0; transform:translateX(26px);} }
 
 /* ===== 月額レシート（LLM利用料の明細） ===== */
+/* 月末レシートは「重ね表示で操作を止めない」：全面オーバーレイにはせず、
+   画面右上に浮かぶだけの非モーダル表示にする。ラッパーはクリックを一切奪わず、
+   紙そのもの以外は裏の判断ボタンをそのまま押せる */
 #receiptWrap{
-position:fixed; inset:0; background:rgba(2,4,7,.55); display:flex; align-items:flex-start; justify-content:center;
-padding:7vh 14px 14px; z-index:55;
+position:fixed; inset:0; background:transparent; display:flex; align-items:flex-start; justify-content:flex-end;
+padding:64px 14px 14px; z-index:55; pointer-events:none;
 }
+.receipt{ pointer-events:auto;}
 #receiptWrap[hidden]{ display:none;}
 .receipt{
 width:min(370px,94vw); background:#f7f3e8; color:#1d1d1d; border-radius:3px; padding:18px 18px 14px;
@@ -746,12 +750,21 @@ var CLOUDS = [
 var PROMPT_PRICES = [90, 260, 650];
 var REJECT_PRICES = [80, 150, 260, 420];
 var AUTO_PRICES = [1800, 4200];
-var DISPLAY_PRICES = { 5:1500, 6:3000, 7:6000 };
-var MAIL_TIER_PRICES = [200, 450, 900, 1800];
-var MAIL_AUTO_PRICES = [600, 900, 1400, 2100];
-var RES_TIER_PRICES = [350, 800, 1600];
-var RES_AUTO_PRICES = [800, 1200, 1800, 2600];
-var LIVE_AUTO_PRICES = [1000, 1500, 2200];
+/* 価格の階段（2026-12-02 段差の再設計／メール以降の引き上げ）:
+   工程1〜4の単品価格は最大でも $4,500（グラボ最上位／自動判断Lv2）。
+   メール以降の全アップグレードは、その天井を最低価格が明確に上回る。
+   最安はメール連携モデル v2 の $5,800（天井 $4,500 の約1.3倍）。
+   DISPLAY 5 本体 $6,800／アップグレード $5,800〜$22,000、
+   DISPLAY 6 本体 $16,000／アップグレード $11,000〜$48,000、
+   DISPLAY 7 本体 $38,000／アップグレード $28,000〜$70,000 —
+   ディスプレイが1つ進むごとに価格帯が跳ね上がり、
+   「次の机は別世界」という段階感が数字そのものに出る。 */
+var DISPLAY_PRICES = { 5:6800, 6:16000, 7:38000 };
+var MAIL_TIER_PRICES = [5800, 8800, 13500, 20000];
+var MAIL_AUTO_PRICES = [6800, 10000, 15000, 22000];
+var RES_TIER_PRICES = [11000, 20000, 34000];
+var RES_AUTO_PRICES = [14000, 22000, 34000, 48000];
+var LIVE_AUTO_PRICES = [28000, 45000, 70000];
 var STAGES = [
 { key:"plan", name:"企画・売り方", bot:"Pitch-1", acc:"#57c7ff", file:"pitch.json",
 work:["ジャンル辞書を引いている…","過去作の売上と照合中…","「刺さる核」を探している…","売り方の型を3つ比較中…","タイトル案を量産中…"]},
@@ -890,7 +903,7 @@ stages: [newStage(), newStage(), newStage(), newStage()],
 product: null, nextProductAt: 0,
 games: [],
 mailOwned:false, mailTier:0, mailAuto:[0,0,0,0], mailQueue:[], mailCur:null,
-mailStep:0, mailProp:null, mailRethink:2, mailAutoAt:0, mailCooldown:0, mailBuffs:{ bugCut:0, promoBoost:0},
+mailStep:0, mailProp:null, mailPropStep:-1, mailRethink:2, mailAutoAt:0, mailCooldown:0, mailFullDays:0, mailBuffs:{ bugCut:0, promoBoost:0},
 resOwned:false, resTier:0, resAuto:[0,0,0,0], res:null, resAutoAt:0,
 buffs:{ trendGenre:null, trendGames:0, qualityPlus:0, promoDiscount:0},
 liveOwned:false, liveAuto:[0,0,0], liveProp:null, liveTypeIdx:0, liveWorkEnd:0, liveAutoAt:0,
@@ -1026,17 +1039,25 @@ var WORLD_FLAVOR = ["新型GPUの予約は即完売したらしい","大手ス�
 function gpuPrice(g){ return Math.round(g.price * (world.gpuSale > 0 ? 0.8 : 1) / 5) * 5; }
 function rotateWorld(){
 var kind = pick(["boom","boom","rival","sale","gpu","flame","viral"]);
+var prevGpuSale = world.gpuSale > 0;
 world.genre = null; world.days = 0; world.rival = 0; world.sale = 0; world.gpuSale = 0;
 var txt;
 if (kind === "boom"){ world.genre = pick(GENRES); world.days = 12; txt = "『" + world.genre + "』ブーム到来 — 関連ジャンルのゲームが売れやすい（約12日）"; }
 else if (kind === "rival"){ world.rival = 7; txt = "競合の大作が発売された — 今週は棚が埋もれがちで、売上が少し落ちる"; }
 else if (kind === "sale"){ world.sale = 6; txt = "ストアで大型セール開催中 — 買いやすい空気が流れ、売上が少し伸びる"; }
-else if (kind === "gpu"){ world.gpuSale = 10; txt = "新型グラボが発表された — 旧モデルのグラボが値下がり中（換装 -20%）"; }
+else if (kind === "gpu"){ world.gpuSale = 22; txt = "新型グラボが発表された — 旧モデルのグラボが値下がり中（換装 -20%）"; }
 else if (kind === "flame"){ world.rival = 4; txt = "業界で小さな炎上 — 注目は集まるが空気は悪く、売上が少し落ちる"; }
 else { txt = "無名インディーの実況切り抜きがバズったらしい — 業界全体がざわついている"; if (S) S.followers += 10; }
 var el = $("worldTicker");
 if (el) el.textContent = "世界情勢： " + txt + "　／　" + pick(WORLD_FLAVOR);
 if (S) log("世界情勢： " + txt, "gold");
+/* グラボ値下がりの開始／終了が、開いている購入シートの表示価格に即反映されるようにする。
+   以前はシートが開いた時点の価格のまま固まり、ティッカーの「値下がり中」と
+   シート価格（通常価格）が食い違って見えることがあった */
+if (prevGpuSale !== (world.gpuSale > 0) && typeof sheetKind !== "undefined" && sheetKind && sheetKind.indexOf("stage:") === 0){
+var sw = $("sheetWrap");
+if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrades(parseInt(sheetKind.split(":")[1], 10));
+}
 }
 
       /* ================= bot face ================= */
@@ -1077,7 +1098,7 @@ if (S) log("世界情勢： " + txt, "gold");
         S.product = { title:null, genre:null, hook:null, sell:null, baseQ:0,
                       bugs:0, bugPenalty:0, reviewPenalty:0, promoMult:1, promoName:"", promoCost:0,
                       cost:0, days:0, stage:0, shipped:false,
-                      ledger:[], estW:0, reviewFails:0, boomFit:false };
+                      ledger:[], accepted:{}, estW:0, reviewFails:0, boomFit:false };
         enterStage(0);
         log("新しい制作が工程1に入った。LLMが企画を考えている…");
       }
@@ -1173,10 +1194,14 @@ if (S) log("世界情勢： " + txt, "gold");
       }
       function startWork(i, dur){
         var st = S.stages[i];
+        /* 考え直しの指紋： いま画面に出ている提案を覚えておき、次の提案が
+           「見た目（タイトル／方針／見出し／手法）まで完全同一」になることを防ぐ。
+           同じ提案が戻ってよいのは、考え直し予算が尽きた時だけ（設計ルール） */
+        var avoidFp = st.proposal ? propFp(i, st.proposal) : null;
         st.mode = "work"; st.proposal = null;
         /* 提案は作業開始時に先にロールしておく。ストリームの独り言や sampling の
            温度に「テル」として滲ませるため（出来の兆候は生成中にしか出せない） */
-        st.pending = S.product ? genProposal(i) : null;
+        st.pending = S.product ? genProposalFresh(i, avoidFp) : null;
         st.workStart = performance.now();
         st.workDur = dur * 1000 / speedMult(i);
         st.streamLines = buildStreamLines(i);
@@ -1209,6 +1234,49 @@ if (S) log("世界情勢： " + txt, "gold");
         if (pr.kind === 2) return clamp((pr.appeal - pr.risk*0.8) / 100, 0, 1);
         return clamp(pr.mult / 2.7, 0, 1);
       }
+      /* ===== 考え直しは必ず変化する（設計ルールの実装） =====
+         提案の「見た目の同一性」を指紋化し、再生成が前回と完全同一なら引き直す。
+         引き直しても同一なら、選択肢を次の候補へ強制的にずらして必ず変える */
+      function propFp(i, pr){
+        if (!pr) return "";
+        if (pr.kind === 0) return "0|" + proposalTitle(pr) + "|" + pr.genre + "|" + pr.hook + "|" + pr.sell;
+        if (pr.kind === 1) return "1|" + pr.plan.label;
+        if (pr.kind === 2) return "2|" + pr.head;
+        return "3|" + pr.name;
+      }
+      function debugPlans(P){
+        var p = power(1);
+        var plans = [
+          { label:"致命的なものだけ直して出す", fix:Math.ceil(P.bugs*0.3), days:1 },
+          { label:"重要そうな半分を直す", fix:Math.ceil(P.bugs*0.6), days:Math.max(1,Math.ceil(P.bugs/5)) },
+          { label:"全部直してから出す", fix:P.bugs, days:Math.max(2,Math.ceil(P.bugs/3)) },
+          { label:"このまま出す（バグは仕様と言い張る）", fix:0, days:0 }
+        ];
+        var unit = clamp(8 - p*0.6, 3, 8);
+        plans.forEach(function(pl){ pl.cost = Math.round(pl.fix * unit / 5) * 5; pl.leave = P.bugs - pl.fix; });
+        return plans;
+      }
+      function forceDifferentProposal(i, pr){
+        if (pr.kind === 0){
+          for (var a=0;a<THEMES.length;a++){ if (THEMES[a] !== pr.theme){ pr.theme = THEMES[a]; break; } }
+        } else if (pr.kind === 1){
+          var plans = debugPlans(S.product);
+          for (var b=0;b<plans.length;b++){ if (plans[b].label !== pr.plan.label){ pr.plan = plans[b]; break; } }
+        } else if (pr.kind === 2){
+          for (var c=0;c<COPY_HEAD.length;c++){ if (COPY_HEAD[c] !== pr.head){ pr.head = COPY_HEAD[c]; break; } }
+        } else if (pr.kind === 3){
+          var disc = S.buffs.promoDiscount ? 0.75 : 1;
+          for (var d=0;d<PROMO_PLANS.length;d++){ if (PROMO_PLANS[d].name !== pr.name){ pr.name = PROMO_PLANS[d].name; pr.cost = Math.round(PROMO_PLANS[d].cost*disc/5)*5; pr.mult = PROMO_PLANS[d].mult; break; } }
+        }
+        pr.slop = makeSlop(i);
+        return pr;
+      }
+      function genProposalFresh(i, avoidFp){
+        var pr = genProposal(i), tries = 0;
+        while (avoidFp && propFp(i, pr) === avoidFp && tries < 30){ pr = genProposal(i); tries++; }
+        if (avoidFp && propFp(i, pr) === avoidFp) pr = forceDifferentProposal(i, pr);
+        return pr;
+      }
       function genProposal(i){
         var p = power(i), mean = qMean(i), nz = qNoise(i), P = S.product;
         if (i === 0){
@@ -1222,17 +1290,7 @@ if (S) log("世界情勢： " + txt, "gold");
         }
         if (i === 1){
           if (!P.bugs){ var cut = S.mailBuffs.bugCut || 0; S.mailBuffs.bugCut = 0; P.bugs = Math.max(1, Math.round(clamp(16 - p*1.4 + rand(-2,4), 2, 18)) - cut); }
-          var bugs = P.bugs;
-          var plans = [
-            { label:"致命的なものだけ直して出す", fix:Math.ceil(P.bugs*0.3), days:1 },
-            { label:"重要そうな半分を直す", fix:Math.ceil(P.bugs*0.6), days:Math.max(1,Math.ceil(P.bugs/5)) },
-            { label:"全部直してから出す", fix:P.bugs, days:Math.max(2,Math.ceil(P.bugs/3)) },
-            { label:"このまま出す（バグは仕様と言い張る）", fix:0, days:0 }
-          ];
-          var plan = plans[randi(0,3)];
-          var unit = clamp(8 - p*0.6, 3, 8);
-          plan.cost = Math.round(plan.fix * unit / 5) * 5;
-          plan.leave = P.bugs - plan.fix;
+          var plan = debugPlans(P)[randi(0,3)];
           return { kind:1, plan:plan, bugs:P.bugs, slop:makeSlop(1) };
         }
         if (i === 2){
@@ -1287,12 +1345,14 @@ if (S) log("世界情勢： " + txt, "gold");
           P.estW = Math.round(qNoise(0));
           P.boomFit = (world.genre === pr.genre && world.days > 0);
           P.ledger.push({ k:0, label:P.title, genre:pr.genre });
+          P.accepted[0] = { label:P.title, genre:pr.genre };
           log("企画を採用： " + P.title + "（" + P.genre + "）", "good");
           advance(1);
         } else if (pr.kind === 1){
           P.cost += pr.plan.cost; S.money -= pr.plan.cost; P.days += pr.plan.days;
           P.bugPenalty = Math.round(pr.plan.leave * 1.3);
           P.ledger.push({ k:1, label:pr.plan.label, leave:pr.plan.leave });
+          P.accepted[1] = { label:pr.plan.label, leave:pr.plan.leave };
           log("デバッグ方針を採用： " + pr.plan.label + "（残バグ " + pr.plan.leave + " 件 / +" + pr.plan.days + "日 / -" + money(pr.plan.cost) + "）");
           advance(2);
         } else if (pr.kind === 2){
@@ -1307,12 +1367,16 @@ if (S) log("世界情勢： " + txt, "gold");
             return;
           }
           P.ledger.push({ k:2, label:pr.head, firstTry:P.reviewFails === 0 });
+          /* 帰属の唯一の出典： 「受け入れる」を押した瞬間の提案そのものを固定する。
+             考え直し前の提案や生成中だった候補は、ここには一切入らない */
+          P.accepted[2] = { label:pr.head, firstTry:P.reviewFails === 0 };
           if (P.reviewFails === 0) cheer("✓ 審査一発通過 — 「" + esc(pr.head) + "」が効いた");
           log("審査を通過（リスク " + pr.risk + "% を回避）", "good");
           advance(3);
         } else if (pr.kind === 3){
           P.cost += pr.cost; S.money -= pr.cost; P.promoMult = pr.mult; P.promoName = pr.name; P.promoCost = pr.cost;
           P.ledger.push({ k:3, label:pr.name, mult:pr.mult, cost:pr.cost });
+          P.accepted[3] = { label:pr.name, mult:pr.mult, cost:pr.cost };
           if (S.buffs.promoDiscount) S.buffs.promoDiscount = 0;
           shipGame();
           return;
@@ -1340,7 +1404,14 @@ if (S) log("世界情勢： " + txt, "gold");
       }
       function buildAttribution(P, qAct, qExp, w){
         var out = [], led = {};
-        P.ledger.forEach(function(e){ led[e.k] = e; });
+        /* 帰属は「最終的に受け入れた提案」のスナップショット（P.accepted）だけから作る。
+           ledger は履歴用で、帰属の出典にはしない */
+        if (P.accepted && Object.keys(P.accepted).length){
+          Object.keys(P.accepted).forEach(function(k){ led[k] = P.accepted[k]; });
+          if (led[0] && !led[0].genre) led[0].genre = P.genre;
+        } else {
+          P.ledger.forEach(function(e){ led[e.k] = e; });
+        }
         if (led[1]){
           if (P.bugPenalty === 0) out.push({ ok:1, t:"『" + led[1].label + "』が効いた — バグゼロで、レビューにバグ報告が並ばなかった" });
           else if (P.bugPenalty >= 10) out.push({ ok:0, t:"『" + led[1].label + "』が響いた — 残バグ " + led[1].leave + " 件がレビューで叩かれた" });
@@ -1585,7 +1656,7 @@ if (S) log("世界情勢： " + txt, "gold");
       }
       function openMail(m){
         mailExpanded = true; /* 一覧から開いたら必ずフル表示で判断できる状態にする */
-        S.mailCur = m; S.mailStep = 0; S.mailRethink = 2;
+        S.mailCur = m; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2;
         genMailProp();
         renderMail();
       }
@@ -1593,10 +1664,65 @@ if (S) log("世界情勢： " + txt, "gold");
         var idx = S.mailQueue.indexOf(S.mailCur);
         if (idx >= 0) S.mailQueue.splice(idx, 1);
         if (note) log(note, cls || "");
-        S.mailCur = null; S.mailProp = null; S.mailStep = 0;
+        S.mailCur = null; S.mailProp = null; S.mailStep = 0; S.mailPropStep = -1;
         renderMail(); renderTop();
       }
-      function genMailProp(){
+      /* ===== メールの考え直しも必ず変化する =====
+         要約・下書きは「正しい／間違い」の2値だけだと、考え直しても同じ文が戻りうる。
+         そこで各ケースに言い回しのバリエーションを持たせ、指紋（分類／本文）が
+         前回と完全同一なら引き直し、最後は別バリエーションへ強制的に切り替える。
+         下書きは要約の正誤（wrong）だけから決定的に作られていたのが
+         「考え直しても下書きが変わらない」事故の正体だった */
+      var MAIL_SUMS = {
+        bug:{ ok:["アップデート後にセーブデータが消える不具合の報告。復旧方法の案内を求めている。","セーブデータ消失の報告（アップデート後）。復旧手順の案内を求めている。"],
+              ng:["セーブデータの不具合について、再現手順の提供を求める内容。","不具合の再現手順を送ってほしいという依頼のメール。"]},
+        question:{ ok:["購入前の仕様確認。買い切りかどうかと返金ポリシーを聞いている。","買う前の確認メール。買い切り型かどうかと返金ポリシーを尋ねている。"],
+              ng:["課金アイテムの返金手続きについての問い合わせ。","返金手続きの案内を求める問い合わせ。"]},
+        fan:{ ok:["クリアした感動のファンメール。続編への期待が綴られている。","クリアの感想を送ってきたファンメール。続編を期待している。"],
+              ng:["続編の発売日を教えてほしいという要望。","続編の発売日を尋ねるメール。"]},
+        press:{ ok:["開発者インタビューの取材依頼。30分のオンライン取材を希望。","特集記事のための取材依頼。オンライン30分を希望している。"],
+              ng:["広告掲載の営業メール。記事ではなく広告の提案。","広告掲載を持ちかける営業メール。取材ではない。"]},
+        refund:{ ok:["想定と違ったための返金希望。購入2日・プレイ30分。","返金希望。購入から2日、プレイ30分で想定と違ったとのこと。"],
+              ng:["内容への不満による苦情。対応は急を要する。","強い不満の苦情メール。急ぎの対応が要る。"]},
+        other:{ ok:["宣伝色の強い一斉送信メール。本文に具体的な用件はない。","一斉送信の宣伝メール。具体的な用件はない。"],
+              ng:["宣伝色の強い一斉送信メール。本文に具体的な用件はない。","一斉送信の宣伝メール。具体的な用件はない。"]}
+      };
+      var MAIL_DRAFTS = {
+        ok:{
+          bug:["ご報告ありがとうございます。セーブデータの不具合を確認しました。復旧手順をご案内します。ご不便をおかけし申し訳ありません。","ご報告ありがとうございます。セーブデータの復旧手順をこちらにまとめました。ご不便をおかけし申し訳ありません。"],
+          fan:["遊んでいただきありがとうございます！ 続編は鋭意検討中です。これからも応援よろしくお願いします。","遊んでいただきありがとうございます！ 続編は鋭意検討中です。応援が何よりの励みです。"],
+          press:["取材のご依頼ありがとうございます。オンライン30分で調整可能です。候補日をお送りします。","取材のご依頼ありがとうございます。オンライン30分で調整可能です。候補日をこちらからお送りします。"],
+          refund:["ご連絡ありがとうございます。返金手続きの手順をご案内します。ご期待に沿えず申し訳ありません。","ご連絡ありがとうございます。返金手続きの手順はこちらです。ご期待に沿えず申し訳ありません。"],
+          other:["お問い合わせありがとうございます。ご質問の件、仕様は買い切り型で、返金ポリシーはストアの規定に準じます。","お問い合わせありがとうございます。仕様は買い切り型で、返金ポリシーはストアの規定に準じます。"]
+        },
+        ng:{
+          bug:["ご連絡ありがとうございます。再現手順をお送りいただければ調査します。（※要約の取り違えで、相手が一番困っている「復旧」に触れていない）","ご連絡ありがとうございます。再現手順をお送りいただければ調査します。（※要約の取り違えで、「復旧」への案内が抜けている）"],
+          press:["広告掲載のご提案ありがとうございます。料金表をお送りください。（※要約の取り違え： 取材依頼を広告営業と誤読している）","広告掲載のご提案ありがとうございます。料金表をお送りします。（※要約の取り違え： 取材依頼を広告営業と誤読している）"],
+          other:["ご連絡ありがとうございます。担当部署へ転送のうえ、改めてご連絡します。（※要約がズレているため、内容が噛み合っていない）","ご連絡ありがとうございます。担当部署へ転送のうえ、改めてご連絡します。（※要約がズレているため、相手の質問に答えていない）"]
+        }
+      };
+      function mailPropFp(){
+        var pr = S.mailProp; if (!pr) return "";
+        if (S.mailStep === 0) return "0|" + pr.cls;
+        if (S.mailStep === 3) return "3|final";
+        return S.mailStep + "|" + (pr.text || "");
+      }
+      function forceDifferentMailProp(){
+        var m = S.mailCur, pr = S.mailProp; if (!m || !pr) return;
+        if (S.mailStep === 0){
+          var order = ["spam","info","reply"];
+          for (var a=0;a<order.length;a++){ if (order[a] !== pr.cls){ pr.cls = order[a]; break; } }
+          pr.correct = (pr.cls === (m.id === "spam" ? "spam" : "reply"));
+        } else if (S.mailStep === 1){
+          var arr = (MAIL_SUMS[m.id] || MAIL_SUMS.other)[pr.wrong ? "ng" : "ok"];
+          for (var b=0;b<arr.length;b++){ if (arr[b] !== pr.text){ pr.text = arr[b]; break; } }
+        } else if (S.mailStep === 2){
+          var grp = MAIL_DRAFTS[pr.wrong ? "ng" : "ok"];
+          var arr2 = grp[m.id] || grp.other;
+          for (var c=0;c<arr2.length;c++){ if (arr2[c] !== pr.text){ pr.text = arr2[c]; break; } }
+        }
+      }
+      function genMailPropOnce(){
         var m = S.mailCur; if (!m) return;
         var acc = mailAcc(), correct = Math.random() < acc;
         if (S.mailStep === 0){
@@ -1605,32 +1731,25 @@ if (S) log("世界情勢： " + txt, "gold");
           S.mailProp = { cls: cls, correct: correct };
         } else if (S.mailStep === 1){
           var wrong = !correct;
-          var sum;
-          if (m.id === "bug") sum = wrong ? "セーブデータの不具合について、再現手順の提供を求める内容。" : "アップデート後にセーブデータが消える不具合の報告。復旧方法の案内を求めている。";
-          else if (m.id === "question") sum = wrong ? "課金アイテムの返金手続きについての問い合わせ。" : "購入前の仕様確認。買い切りかどうかと返金ポリシーを聞いている。";
-          else if (m.id === "fan") sum = wrong ? "続編の発売日を教えてほしいという要望。" : "クリアした感動のファンメール。続編への期待が綴られている。";
-          else if (m.id === "press") sum = wrong ? "広告掲載の営業メール。記事ではなく広告の提案。" : "開発者インタビューの取材依頼。30分のオンライン取材を希望。";
-          else if (m.id === "refund") sum = wrong ? "内容への不満による苦情。対応は急を要する。" : "想定と違ったための返金希望。購入2日・プレイ30分。";
-          else sum = "宣伝色の強い一斉送信メール。本文に具体的な用件はない。";
-          S.mailProp = { text: sum, wrong: wrong };
+          var arr = (MAIL_SUMS[m.id] || MAIL_SUMS.other)[wrong ? "ng" : "ok"];
+          S.mailProp = { text: pick(arr), wrong: wrong };
         } else if (S.mailStep === 2){
           var prevWrong = S.mailProp && S.mailProp.wrong;
-          var draft;
-          if (prevWrong){
-            draft = m.id === "bug" ? "ご連絡ありがとうございます。再現手順をお送りいただければ調査します。（※要約の取り違えで、相手が一番困っている「復旧」に触れていない）"
-              : m.id === "press" ? "広告掲載のご提案ありがとうございます。料金表をお送りください。（※要約の取り違え： 取材依頼を広告営業と誤読している）"
-              : "ご連絡ありがとうございます。担当部署へ転送のうえ、改めてご連絡します。（※要約がズレているため、内容が噛み合っていない）";
-          } else {
-            draft = m.id === "bug" ? "ご報告ありがとうございます。セーブデータの不具合を確認しました。復旧手順をご案内します。ご不便をおかけし申し訳ありません。"
-              : m.id === "fan" ? "遊んでいただきありがとうございます！ 続編は鋭意検討中です。これからも応援よろしくお願いします。"
-              : m.id === "press" ? "取材のご依頼ありがとうございます。オンライン30分で調整可能です。候補日をお送りします。"
-              : m.id === "refund" ? "ご連絡ありがとうございます。返金手続きの手順をご案内します。ご期待に沿えず申し訳ありません。"
-              : "お問い合わせありがとうございます。ご質問の件、仕様は買い切り型で、返金ポリシーはストアの規定に準じます。";
-          }
-          S.mailProp = { text: draft, wrong: !!prevWrong };
+          var grp = MAIL_DRAFTS[prevWrong ? "ng" : "ok"];
+          var arr2 = grp[m.id] || grp.other;
+          S.mailProp = { text: pick(arr2), wrong: !!prevWrong };
         } else {
           S.mailProp = { final: true, wrong: !!(S.mailProp && S.mailProp.wrong) };
         }
+      }
+      function genMailProp(){
+        var m = S.mailCur; if (!m) return;
+        var prevFp = (S.mailPropStep === S.mailStep) ? mailPropFp() : null;
+        genMailPropOnce();
+        var tries = 0;
+        while (prevFp && mailPropFp() === prevFp && tries < 12){ genMailPropOnce(); tries++; }
+        if (prevFp && mailPropFp() === prevFp) forceDifferentMailProp();
+        S.mailPropStep = S.mailStep;
         if (S.mailOwned && S.mailAuto[S.mailStep]) S.mailAutoAt = performance.now() + 1100;
         renderMail();
       }
@@ -1695,7 +1814,7 @@ if (S) log("世界情勢： " + txt, "gold");
             + "解禁条件： 工程1〜4の自動判断Lv1（現在 " + autoN + " / 4）";
         }
         var cur = S.mailCur ? '<div class="ms-line">処理中： 『' + esc(S.mailCur.subject) + "』 — " + MAIL_STEP_NAMES[S.mailStep] + "（" + (S.mailStep+1) + " / 4）" + (S.mailOwned && S.mailAuto[S.mailStep] ? ' <b style="color:#7ee2a8">· Keigoが自動処理中</b>' : " · あなたの判断待ち") + "</div>" : "";
-        var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 対応遅れで評判が下がっている</div>'
+        var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 1週間以上放置すると評判が少しずつ下がる</div>'
           : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。そろそろ捌きたい。</div>' : "";
         var latest = n ? '<div class="ms-latest">最新： ' + esc(S.mailQueue[n-1].subject) + "（" + esc(S.mailQueue[n-1].from) + "）</div>"
           : '<div class="ms-latest">新着なし — ゲームが売れるほどメールは増える</div>';
@@ -1715,7 +1834,7 @@ if (S) log("世界情勢： " + txt, "gold");
         var autoN = S.stages.reduce(function(a,st){ return a + (st.auto >= 1 ? 1 : 0); }, 0);
         quad.classList.toggle("locked", false);
         quad.classList.toggle("expanded", mailExpanded);
-        var pen = S.mailQueue.length >= 8 ? ' <span style="color:var(--red)">対応遅れで評判が下がっている</span>' : "";
+        var pen = S.mailQueue.length >= 8 ? ' <span style="color:var(--red)">満杯 — 長期放置で評判が少しずつ下がる</span>' : "";
         hint.innerHTML = "未処理 " + S.mailQueue.length + " 件" + pen + (mailExpanded ? "" : " — 要約表示中");
         if (!mailExpanded){
           body.innerHTML = mailSummaryHtml(autoN);
@@ -1866,8 +1985,8 @@ if (S) log("世界情勢： " + txt, "gold");
         startResWork(S.res, 1800);
         renderResearch();
       }
-      function genResProp(){
-        var r = S.res; if (!r) return;
+      function genResPropOnce(){
+        var r = S.res; if (!r) return null;
         var stepDef = RES_STEPS[r.step];
         var opt;
         if (r.step === 3){
@@ -1878,6 +1997,25 @@ if (S) log("世界情勢： " + txt, "gold");
         } else {
           opt = { text: pick(stepDef.opts) };
         }
+        return opt;
+      }
+      function genResProp(){
+        var r = S.res; if (!r) return;
+        /* 調査も「考え直しは必ず変化する」： 前回と同一の読みは引き直し、
+           最後は選択肢を次の候補へずらして必ず変える */
+        var avoid = r.avoidText || null;
+        var opt = genResPropOnce(), tries = 0;
+        while (avoid && opt && opt.text === avoid && tries < 12){ opt = genResPropOnce(); tries++; }
+        if (avoid && opt && opt.text === avoid){
+          if (r.step < 3){
+            var opts = RES_STEPS[r.step].opts;
+            for (var k=0;k<opts.length;k++){ if (opts[k] !== avoid){ opt = { text: opts[k] }; break; } }
+          } else {
+            var alt = pick(GENRES.filter(function(g){ return opt.text.indexOf(g) < 0; }));
+            opt = { text:"「" + r.choices[0] + "」は『" + alt + "』を求めている", trend:alt, kind:"trend" };
+          }
+        }
+        r.avoidText = null;
         r.prop = opt;
         if (S.resAuto[r.step]) S.resAutoAt = performance.now() + 1100;
         renderResearch();
@@ -1887,7 +2025,7 @@ if (S) log("世界情勢： " + txt, "gold");
         S.decisions++;
         if (dir < 0){
           if (r.rethinkLeft <= 0){ toast("考え直しの上限"); return; }
-          r.rethinkLeft--; r.prop = null; startResWork(r, 900); renderResearch(); return;
+          r.rethinkLeft--; r.avoidText = r.prop.text; r.prop = null; startResWork(r, 900); renderResearch(); return;
         }
         beep(520, 780, 0.08, "square");
         if (r.step < 3){
@@ -1939,7 +2077,10 @@ if (S) log("世界情勢： " + txt, "gold");
         }).join("");
         var decideHtml = "";
         if (r.prop){
-          decideHtml = '<div class="decide-row" style="margin-top:7px">'
+          decideHtml = (S.resAuto[r.step]
+            ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● Scout-9が自動処理中 — この段階は自動で決まる（あなたの判断待ちではない）</div>'
+            : '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち — この段階はまだ自動化されていない</div>')
+            + '<div class="decide-row" style="margin-top:7px">'
             + '<button type="button" class="btn-rej" data-decide="research:0:-1">← 考え直させる<small>残り' + r.rethinkLeft + "回</small></button>"
             + '<button type="button" class="btn-acc" data-decide="research:0:1">この方針で進める →<small>' + ["対象を確定","場所を確定","方法を確定","この読みで確定"][r.step] + "</small></button></div>";
         } else {
@@ -1967,15 +2108,16 @@ if (S) log("世界情勢： " + txt, "gold");
           "価格改定": { title:"『" + g.title + "』をセール価格に", desc:"値下げで本数は伸びるが販売期間は縮む。ここは自動化できない — 最後まで人間の判断。", cost:0, apply:function(){ g.promo *= 1.3; g.daysLeft = Math.max(1, g.daysLeft - 2); } }
         };
         var p = props[t.name]; p.type = t.name; p.gameTitle = g.title;
-        S.liveProp = p;
         var ti = S.liveTypeIdx % 4;
+        p.autoIdx = ti;
+        S.liveProp = p;
         if (ti < 3 && S.liveAuto[ti]) S.liveAutoAt = performance.now() + 1100;
         renderLive();
       }
       function liveDecide(dir){
         var p = S.liveProp; if (!p) return;
         S.decisions++;
-        if (dir < 0){ S.liveProp = null; S.liveWorkEnd = performance.now() + 1200; log("運営案を見送った：" + p.type); renderLive(); return; }
+        if (dir < 0){ S.liveProp = null; S.liveTypeIdx++; S.liveWorkEnd = performance.now() + 1200; log("運営案を見送った：" + p.type + "（次の案は別の種類になる）"); renderLive(); return; }
         S.money -= p.cost;
         var g = null;
         for (var k=0;k<S.games.length;k++) if (S.games[k].title === p.gameTitle) g = S.games[k];
@@ -2013,7 +2155,10 @@ if (S) log("世界情勢： " + txt, "gold");
         var p = S.liveProp;
         var mid = "";
         if (p){
-          mid = '<div class="prop-card" data-drag="live:0" style="margin-top:7px">'
+          mid = ((p.autoIdx != null && p.autoIdx < 3 && S.liveAuto[p.autoIdx])
+            ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● Roadieが自動処理中 — この判断は自動で実行される（あなたの判断待ちではない）</div>'
+            : '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち' + (p.autoIdx === 3 ? " — 価格改定は自動化できない" : " — この判断はまだ自動化されていない") + "</div>")
+            + '<div class="prop-card" data-drag="live:0" style="margin-top:7px">'
             + '<div class="pc-top"><span class="pc-file">live_ops.json</span><span>Roadie · ' + esc(p.type) + '</span></div>'
             + '<div class="pc-title" style="font-size:14.5px">' + esc(p.title) + "</div>"
             + '<div class="pc-lines">' + esc(p.desc) + "</div>"
@@ -2048,7 +2193,7 @@ if (S) log("世界情勢： " + txt, "gold");
          目的別グループ見出し／価格の階段チップ／before→after デルタ／
          今の詰まり判定／次のおすすめ1件／購入時の発光＋浮動表示。 */
       function groupHead(title, why){ return '<div class="sh-sec">' + title + '<span class="sec-why">' + why + "</span></div>"; }
-      function tierChip(price){ if (price == null) return ""; if (price <= 300) return "価格：小刻み"; if (price <= 1000) return "価格：中位"; return "価格：跳躍"; }
+      function tierChip(price){ if (price == null) return ""; if (price <= 300) return "価格：小刻み"; if (price <= 1500) return "価格：中位"; if (price <= 6000) return "価格：跳躍"; if (price <= 20000) return "価格：大跳躍"; return "価格：桁違い"; }
       function qMeanAt(pw){ return Math.round(clamp(32 + pw*5, 32, 92)); }
       function qNoiseAt(pw, pr){ return clamp(20 - pw*1.8 - pr*3.5, 2, 20); }
       function tokAt(i, pw, cl, boosted){ return tokRate(pw, cl, boosted); }
@@ -2139,7 +2284,7 @@ if (S) log("世界情勢： " + txt, "gold");
           + buyBannerHtml() + recoBannerHtml();
         /* 質を上げる */
         h += groupHead("質を上げる — グラボ／クラウド／講座", "提案の平均品質が上がり、想定品質レンジが狭まる。買った瞬間、ストリームの tok/s とレンジ幅が目に見えて変わる");
-        if (gNext) h += upRow(gNext.name, "ローカルモデルが " + esc(gNext.model) + " に。提案の質と生成速度が一段上がる。買い切り。" + (world.gpuSale > 0 ? " 世界情勢： 新型発表で旧モデルが値下がり中（-20%）。" : ""), g.name + "（" + g.model + "）", "買い替える", money(gpuPrice(gNext)), S.money >= gpuPrice(gNext), false, true,
+        if (gNext) h += upRow(gNext.name, "ローカルモデルが " + esc(gNext.model) + " に。提案の質と生成速度が一段上がる。買い切り。" + (world.gpuSale > 0 ? " 世界情勢： 新型発表で旧モデルが値下がり中 — 通常 " + money(gNext.price) + " → " + money(gpuPrice(gNext)) + "（-20%／あと " + world.gpuSale + " 日）。表示価格はセール適用済みで、買う時もこの価格。" : ""), g.name + "（" + g.model + "）", "買い替える", money(gpuPrice(gNext)), S.money >= gpuPrice(gNext), false, true,
           { delta:qualDelta(i, gNext.power - g.power, 0), jam:isJam, reco:recoRow === "gpu", tier:tierChip(gpuPrice(gNext)), priceNum:gpuPrice(gNext) });
         else h += upRow(g.name, "これ以上のグラボはない。", g.model, "MAX", "—", false, true, false);
         if (cNext) h += upRow("クラウド " + cNext.name, "クラウドモデル " + esc(cNext.model) + " が使える。クラウドは生成速度（tok/s）が跳ね上がるのが持ち味。月額は毎月末に請求される。", c.name + "（月額 " + money(c.monthly) + "）", "プラン変更", "月額 " + money(cNext.monthly), true, false, true,
@@ -2188,7 +2333,7 @@ if (S) log("世界情勢： " + txt, "gold");
         var jam = mailJam();
         var nextAuto = S.mailAuto.indexOf(0);
         var h = "<h2>✉ Keigo — メーラー連携のアップグレード</h2>"
-          + '<div class="sh-sub">要約精度 ' + Math.round(mailAcc()*100) + "%。要約が間違っていると下書きまで全部ズレて、送信事故になる。自動化が1つ終わるごとに、工程1〜4の全botが power +1.0 育つ（全提案の質・速度・レンジに効く）。4つすべて終わると DISPLAY 6 が解禁。</div>"
+          + '<div class="sh-sub">要約精度 ' + Math.round(mailAcc()*100) + "%。要約が間違っていると下書きまで全部ズレて、送信事故になる。自動化が1つ終わるごとに、工程1〜4の全botが power +1.0 育つ（全提案の質・速度・レンジに効く）。4つすべて終わると DISPLAY 6 が解禁。<br><b style=\"color:var(--gold)\">価格帯は $5,800〜$22,000（工程1〜4の強化・単品最大 $4,500 より一段上）</b> — 最安の連携モデルでも天井を明確に上回る。ここから先の買い物は桁が変わる。</div>"
           + buyBannerHtml() + recoBannerHtml();
         h += groupHead("質を上げる — 連携モデル", "要約精度が一段ごとに大きく上がる。精度が低いうちは、要約の取り違えが下書きまで伝播して事故になる");
         if (S.mailTier < 4) h += upRow(["連携モデル v2","連携モデル v3","連携モデル v4","連携モデル v5（高精度）"][S.mailTier], "要約の取り違え事故が減る。メールの読みが当たるようになる。", MAIL_TIER_NAME(), "乗り換える", money(MAIL_TIER_PRICES[S.mailTier]), S.money >= MAIL_TIER_PRICES[S.mailTier], false, true,
@@ -2222,7 +2367,7 @@ if (S) log("世界情勢： " + txt, "gold");
         var rec = recommend();
         var jam = resJam();
         var h = "<h2>🔍 Scout-9 — 市場調査のアップグレード</h2>"
-          + '<div class="sh-sub">調査の4段階（対象→場所→方法→解釈）を自動化できる。4つすべて終わると DISPLAY 7 が解禁。調査モデルを上げると、結論の品質ボーナスが段で増える（現在 +' + (6 + S.resTier*4) + "）。</div>"
+          + '<div class="sh-sub">調査の4段階（対象→場所→方法→解釈）を自動化できる。4つすべて終わると DISPLAY 7 が解禁。調査モデルを上げると、結論の品質ボーナスが段で増える（現在 +' + (6 + S.resTier*4) + "）。<br><b style=\"color:var(--gold)\">価格帯はメーラーのさらに一段上（$11,000〜$48,000）</b> — 工程1〜4とは桁違いの世界。</div>"
           + buyBannerHtml() + recoBannerHtml();
         h += groupHead("質を上げる — 調査モデル", "結論の品質ボーナスが大きく増える。次の制作の想定品質にそのまま乗るので、出荷の結果発表で差が出る");
         if (S.resTier < 3) h += upRow("調査モデル v" + (S.resTier+2), "結論の質が上がる。ストリームの tok/s も跳ねる。", "v" + (S.resTier+1), "上げる", money(RES_TIER_PRICES[S.resTier]), S.money >= RES_TIER_PRICES[S.resTier], false, true,
@@ -2253,7 +2398,7 @@ if (S) log("世界情勢： " + txt, "gold");
         var jam = liveJam();
         var nextAuto = S.liveAuto.indexOf(0);
         var h = "<h2>📣 Roadie — ライブ運営のアップグレード</h2>"
-          + '<div class="sh-sub">運営の判断のうち3つは自動化できる。<b>価格改定だけは自動化できない</b> — 業務は、いつまでも完全には自動化しない。</div>'
+          + '<div class="sh-sub">運営の判断のうち3つは自動化できる。<b>価格改定だけは自動化できない</b> — 業務は、いつまでも完全には自動化しない。<br><b style="color:var(--gold)">価格帯は最上位（$28,000〜$70,000）</b> — 工程1〜4の強化とは桁が2つ違う、最終盤の買い物。</div>'
           + buyBannerHtml() + recoBannerHtml();
         h += groupHead("自動化する — 運営判断", "Roadie が運営判断を代行する。販売中のゲームに効き続け、売上トーストの伸びが変わる");
         var names = ["アップデート判断の自動化","イベント判断の自動化","コミュニティ対応の自動化"];
@@ -2529,7 +2674,7 @@ if (S) log("世界情勢： " + txt, "gold");
         /* mail auto-open: 自動化を買ったら Keigo が受信箱から次のメールを自分で開く。
            以前はプレイヤーが手で開いたメールしか自動処理されず、キューは溜まる一方だった */
         if (S.mailOwned && S.mailAuto[0] && !S.mailCur && S.mailQueue.length){
-          S.mailCur = S.mailQueue[0]; S.mailStep = 0; S.mailRethink = 2;
+          S.mailCur = S.mailQueue[0]; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2;
           genMailProp();
         }
         /* mail auto steps — 自動化を買った瞬間に開いていたメールにも効くよう、タイマ未セットならその場で仕掛ける */
@@ -2537,13 +2682,25 @@ if (S) log("世界情勢： " + txt, "gold");
           if (!S.mailAutoAt) S.mailAutoAt = now + 1100;
           else if (now >= S.mailAutoAt){ S.mailAutoAt = 0; mailDecide(1, true); }
         }
-        /* research */
+        /* research — メールと同じ穴の修正： 提案が表示された後に自動化を買うと
+           genResProp 時点ではタイマーが仕掛けられず、そのまま止まっていた。
+           タイマ未セットなら tick 側でその場で仕掛ける */
         if (S.res && !S.res.prop && S.res.workEnd && now >= S.res.workEnd){ S.res.workEnd = 0; genResProp(); }
-        if (S.res && S.res.prop && S.resAuto[S.res.step] && S.resAutoAt && now >= S.resAutoAt){ S.resAutoAt = 0; resDecide(1); }
+        if (S.res && S.res.prop && S.resAuto[S.res.step]){
+          if (!S.resAutoAt) S.resAutoAt = now + 1100;
+          else if (now >= S.resAutoAt){ S.resAutoAt = 0; resDecide(1); }
+        }
         if (S.res && !S.res.prop) updateResStream();
-        /* live ops */
+        /* live ops — 同じ穴： 運営案が出た後に自動化を買っても liveAutoAt が立たず止まっていた。
+           価格改定（autoIdx 3）だけは設計上ずっと手動 */
         if (S.liveOwned && !S.liveProp && S.liveWorkEnd && now >= S.liveWorkEnd){ S.liveWorkEnd = 0; genLiveProp(); }
-        if (S.liveProp && now >= (S.liveAutoAt||Infinity) && S.liveAutoAt){ S.liveAutoAt = 0; liveDecide(1); }
+        if (S.liveProp){
+          var lai = (S.liveProp.autoIdx != null ? S.liveProp.autoIdx : S.liveTypeIdx % 4);
+          if (lai < 3 && S.liveAuto[lai]){
+            if (!S.liveAutoAt) S.liveAutoAt = now + 1100;
+            else if (now >= S.liveAutoAt){ S.liveAutoAt = 0; liveDecide(1); }
+          }
+        }
         /* day cycle: 1 day = 2s */
         if (now - lastDay >= 2000){
           lastDay = now;
@@ -2576,14 +2733,35 @@ if (S) log("世界情勢： " + txt, "gold");
           if (world.days > 0) world.days--;
           if (world.rival > 0) world.rival--;
           if (world.sale > 0) world.sale--;
-          if (world.gpuSale > 0) world.gpuSale--;
+          if (world.gpuSale > 0){
+            world.gpuSale--;
+            if (world.gpuSale === 0){
+              /* 値下がりが終わったらティッカーの文言もその場で落とす。
+                 「値下がり中」の表示だけ残って価格が通常に戻る食い違いを防ぐ */
+              var wt = $("worldTicker");
+              if (wt && wt.textContent.indexOf("値下がり中") >= 0) wt.textContent = "世界情勢： グラボの値下がりは終了した　／　" + pick(WORLD_FLAVOR);
+              if (typeof sheetKind !== "undefined" && sheetKind && sheetKind.indexOf("stage:") === 0){
+                var sw2 = $("sheetWrap");
+                if (sw2 && !sw2.hidden) openStageUpgrades(parseInt(sheetKind.split(":")[1], 10));
+              }
+            }
+          }
           if (S.product) S.product.days++;
           /* mail arrivals — 届きすぎ対策： 確率を約1/3に落とし、間引き日を入れる */
           S.mailCooldown = Math.max(0, (S.mailCooldown||0) - 1);
           var activeGames = S.games.filter(function(g){return g.daysLeft>0;}).length;
           var mailChance = S.shipped === 0 ? 0 : clamp(0.07 + activeGames * 0.09 + S.followers/4500, 0, 0.42);
           if (S.mailCooldown <= 0 && Math.random() < mailChance){ genMail(); S.mailCooldown = 2; } /* 1通来たら最低2日は間を空ける */
-          if (S.mailQueue.length >= 8 && Math.random() < 0.3) S.followers = Math.max(0, S.followers - 1);
+          /* メール放置の罰は勾配を緩める： 受信箱が満杯になっても最初の1週間は
+             罰なし（警告だけ）。罰が先に来て自動化の解禁が遠い序盤に
+             フォロワーが溶け切る事故を防ぐ。その後も確率は小さく、少しずつ */
+          if (S.mailQueue.length >= 8){
+            S.mailFullDays = (S.mailFullDays || 0) + 1;
+            if (S.mailFullDays === 3) log("受信箱が満杯のまま3日経った。このまま1週間以上放置すると、評判が少しずつ下がり始める。", "bad");
+            if (S.mailFullDays > 7 && Math.random() < 0.12) S.followers = Math.max(0, S.followers - 1);
+          } else {
+            S.mailFullDays = 0;
+          }
           /* monthly bill — マイナス残高の間は支払い猶予。借金で即詰みにはならない */
           if ((S.day - 1) % 30 === 0 && S.day > 1){
             var bill = monthlyBill();
