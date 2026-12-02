@@ -639,6 +639,7 @@ body{ overflow:auto;}
 <span class="tb-stat">フォロワー <b id="tbFans">0</b></span>
 <span class="tb-stat">月額クラウド <b id="tbBill">$0</b></span>
 <span class="tb-stat">画面使用率 <b id="tbScreen">1/4</b><span id="screenMeter"><i class="on"></i><i></i><i></i><i></i></span></span>
+<span class="tb-stat" id="tbMA" title="M&Aで売った場合の売却額とレリック（買収pt）獲得数">M&amp;A 売却額 <b id="tbMAVal">$0</b> ／ <b id="tbMAPt">+0 pt</b></span>
 <span class="tb-sp"></span>
 <button class="tb-btn" id="btnHelp" type="button">HELP</button>
 <button class="tb-btn red" id="btnLoan" type="button" hidden>緊急融資 +$1,500</button>
@@ -648,6 +649,8 @@ body{ overflow:auto;}
 <div class="slop-ticker" aria-hidden="true"><span class="ticker-inner" id="slopTicker">AI SLOP 垂れ流し中： 革新的なシナジーが没入感MAXの次世代体験を実現し、バズり度128%（測定不能）を記録 —— Pitch-1「根拠はないけど売れます」 —— Forge「バグは仕様です（震え声）」 —— Gate「規約に触れる気がします（未確認）」 —— Hype「神ゲー確定！！！（発売前）」</span></div>
 
 <div class="world-ticker" aria-hidden="true"><span class="ticker-inner" id="worldTicker">世界情勢： ——</span></div>
+
+<div id="maCallout" hidden style="flex:none;border:1.5px solid var(--gold);background:#171106;border-radius:6px;padding:7px 12px;font-size:12.5px;line-height:1.6"></div>
 
 <main id="desk">
 <section class="quad" id="quad-pipe">
@@ -765,6 +768,11 @@ var MAIL_AUTO_PRICES = [6800, 10000, 15000, 22000];
 var RES_TIER_PRICES = [11000, 20000, 34000];
 var RES_AUTO_PRICES = [14000, 22000, 34000, 48000];
 var LIVE_AUTO_PRICES = [28000, 45000, 70000];
+/* 承認済み調整（2026-12-02）で追加した軸の価格。工程1〜4の単品天井 $4,500 の内側に収める */
+var GATE_PREP_PRICES = [700, 1600];
+var VERIFY_PRICES = [650, 1500, 2900];
+var PRICE_LV_PRICES = [900, 2000, 3600];
+var CONV_PRICES = [800, 1800, 3400];
 var STAGES = [
 { key:"plan", name:"企画・売り方", bot:"Pitch-1", acc:"#57c7ff", file:"pitch.json",
 work:["ジャンル辞書を引いている…","過去作の売上と照合中…","「刺さる核」を探している…","売り方の型を3つ比較中…","タイトル案を量産中…"]},
@@ -874,30 +882,30 @@ var LIVE_TYPES = [
 { name:"コミュニティ対応", auto:true},
 { name:"価格改定", auto:false}
 ];
+/* レリックは「周回の形を変えるもの」に絞る（承認済み調整1）：
+   DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率 の3種だけ */
 var RELICS = [
-{ key:"bank", name:"売却益の蓄え", max:3, costs:[1,2,3], eff:"新規事業の初期資金 +$800 / Lv"},
-{ key:"fans", name:"前事業のファン", max:3, costs:[1,2,3], eff:"初期フォロワー +60 / Lv"},
-{ key:"tech", name:"技術資産の引き継ぎ", max:2, costs:[2,4], eff:"全ボットの初期グラボ +1段階 / Lv"},
-{ key:"prompt", name:"プロンプトの型", max:2, costs:[2,4], eff:"全ボットの初期プロンプト講座 +1 / Lv"},
-{ key:"team", name:"古参チームの引き継ぎ", max:2, costs:[3,5], eff:"工程1から順に 自動判断Lv1 付きで開始 / Lv"},
-{ key:"hand", name:"手作業の美学", max:3, costs:[1,2,3], eff:"自分で「受け入れる」と +$12 / Lv の判断ボーナス"}
+{ key:"disp5", name:"DISPLAY 5 解禁済みで開始", max:1, costs:[3], eff:"新規事業が DISPLAY 5（LLM連携メーラー）設置済みで始まる。メールの周回が最初から回り、序盤の形が変わる"},
+{ key:"gatepass", name:"Gate通過支援", max:2, costs:[2,4], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
+{ key:"income", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 ×1.25 / Lv（初動・日次売上とも）。周回の稼ぎ方が変わる"}
 ];
 
 /* ================= state ================= */
-var META = { pt:0, totalPt:0, relics:{ bank:0, fans:0, tech:0, prompt:0, team:0, hand:0}, runs:0};
+var META = { pt:0, totalPt:0, relics:{ disp5:0, gatepass:0, income:0}, runs:0};
 var S = null;
 function newStage(){
-return { gpu:0, cloud:0, prompt:0, rejectPlus:0, auto:0,
+return { gpu:0, cloud:0, prompt:0, rejectPlus:0, auto:0, verify:0,
 mode:"idle", /* idle|work|decide|autoWait */
-proposal:null, rethinkLeft:0, rethinkMax:0,
+proposal:null, rethinkLeft:0, rethinkMax:0, prevRisk:null, autoFast:false,
 workStart:0, workDur:0, autoAt:0, lineIdx:0, sameNote:false,
 streamLines:[], streamTotal:0, streamShown:-1};
 }
 function resetRun(){
 var rl = META.relics;
 S = {
-money: 800 + 800*(rl.bank||0),
-day: 1, followers: 60*(rl.fans||0),
+money: 800,
+day: 1, followers: 0,
+gatePrep: (rl.gatepass||0), priceLv:0, convLv:0, rep:0, missedBonus:0, mailMatch:null,
 lifetimeEarned: 0, shipped: 0, decisions: 0,
 stages: [newStage(), newStage(), newStage(), newStage()],
 product: null, nextProductAt: 0,
@@ -905,18 +913,15 @@ games: [],
 mailOwned:false, mailTier:0, mailAuto:[0,0,0,0], mailQueue:[], mailCur:null,
 mailStep:0, mailProp:null, mailPropStep:-1, mailRethink:2, mailAutoAt:0, mailCooldown:0, mailFullDays:0, mailBuffs:{ bugCut:0, promoBoost:0},
 resOwned:false, resTier:0, resAuto:[0,0,0,0], res:null, resAutoAt:0,
-buffs:{ trendGenre:null, trendGames:0, qualityPlus:0, promoDiscount:0},
+buffs:{ trendGenre:null, trendGames:0, qualityPlus:0, promoDiscount:0, salesMult:0, salesGames:0},
 liveOwned:false, liveAuto:[0,0,0], liveProp:null, liveTypeIdx:0, liveWorkEnd:0, liveAutoAt:0,
 goalReached:false, over:false,
 loanDebt:0, lastLoanDay:-99, gigReadyDay:1, billGrace:0, debtWarned:false,
 botStats: [{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0},{judged:0,hit:0,qsum:0}],
 month: { reads:0, hits:0, shipped:0, zeroBug:0 }
 };
-for (var i=0;i<4;i++){
-S.stages[i].gpu = Math.min(5, rl.tech||0);
-S.stages[i].prompt = Math.min(3, rl.prompt||0);
-if ((rl.team||0) > i) S.stages[i].auto = 1;
-}
+/* レリック「DISPLAY 5 解禁済みで開始」： 周回の形が変わる */
+if ((rl.disp5||0) >= 1) S.mailOwned = true;
 S.nextProductAt = performance.now() + 700;
 }
 function screenUsed(){ return 1 + (S.mailOwned?1:0) + (S.resOwned?1:0) + (S.liveOwned?1:0);}
@@ -926,7 +931,30 @@ var st = S.stages[i];
 return GPUS[st.gpu].power + CLOUDS[st.cloud].power + st.prompt + mailBoost();
 }
 function qMean(i){ return clamp(32 + power(i)*5, 32, 92);}
-function qNoise(i){ return clamp(20 - power(i)*1.8 - S.stages[i].prompt*3.5, 2, 20);}
+function qNoise(i){ return clamp(20 - power(i)*1.8 - S.stages[i].prompt*3.5 - (S.stages[i].verify||0)*4, 1, 20);}
+/* ===== 承認済み調整の共通ヘルパー ===== */
+function relicIncomeMult(){ return 1 + 0.25*((META.relics.income||0)); }
+function priceMult(){ return 1 + (S?S.priceLv||0:0)*0.35; } /* 販売単価の軸 */
+function convMult(){ return 1 + (S?S.convLv||0:0)*0.45; } /* フォロワー→売上の変換率の軸 */
+function salesBuffMult(){ return (S && S.buffs.salesGames > 0) ? 1 + S.buffs.salesMult : 1; } /* DISPLAY 6調査の売上倍率 */
+function totalSalesMult(){ return relicIncomeMult() * salesBuffMult() * (1 + (S?S.rep||0:0)*0.02); } /* 評判は売上に効く */
+function gatePenalty(){ return Math.max(0, 4 - (S?S.gatePrep||0:0)*2); } /* 審査対策で -4 → -2 → 0 */
+function gateResubmitDays(){ return Math.max(0, 2 - (S?S.gatePrep||0:0)); } /* 審査対策で再提出も短縮 */
+function avgIncomePerGame(){ return S && S.shipped > 0 ? S.lifetimeEarned / S.shipped : 0; }
+function nextPurchasePrice(){
+  var cands = [];
+  for (var i=0;i<4;i++){ var st = S.stages[i];
+    if (st.gpu < 5) cands.push(gpuPrice(GPUS[st.gpu+1]));
+    if (st.prompt < 3) cands.push(PROMPT_PRICES[st.prompt]);
+    if (st.auto < 2) cands.push(AUTO_PRICES[st.auto]);
+    if ((st.verify||0) < 3) cands.push(VERIFY_PRICES[st.verify||0]);
+  }
+  if (S.stages[2] && S.gatePrep < 2) cands.push(GATE_PREP_PRICES[S.gatePrep]);
+  if (!S.mailOwned) cands.push(DISPLAY_PRICES[5]);
+  else if (!S.resOwned) cands.push(DISPLAY_PRICES[6]);
+  else if (!S.liveOwned) cands.push(DISPLAY_PRICES[7]);
+  return cands.length ? Math.min.apply(null, cands) : 0;
+}
 /* 序盤の閾値（クッキークリッカーの「グランマ1人目」）:
    +数%の誤差級は存在しないのと同じ。初めての質の強化には初回ボーナスが付き、
    作業速度と tok/s が段で跳ねる。以後も power 1段ごとの伸びを大きく取る。 */
@@ -1123,6 +1151,15 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       };
       function buildStreamLines(i){
         var meta = STAGES[i], bot = meta.bot;
+        /* 自動化済み工程は要約ログ表示（調整6）： 全文ストリームは流さない */
+        if (S.stages[i].auto >= 1){
+          return [
+            { t:"$ llm run " + bot + " --auto --summary-log", cls:"sys" },
+            { t:"要約ログ（自動化済み — 高速処理）： " + pick(meta.work) + " → 完了", cls:"" },
+            { t:bot + "> 判断は自動。詳細ログは省略し、結果だけを残した", cls:"tok" },
+            { t:bot + "> 提案を整形中…", cls:"" }
+          ];
+        }
         var slopWork = ["それっぽい単語を並べている…","自信の根拠を探している…（見つからない）","「革新的」を3回書いた…","数字に % を付けている…（測定はしていない）","過去の自分の出力を読み直して感心している…"];
         var lines = [
           { t:"$ llm run " + bot + " --stream --temp 0.7 --out " + meta.file, cls:"sys" },
@@ -1198,12 +1235,16 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
            「見た目（タイトル／方針／見出し／手法）まで完全同一」になることを防ぐ。
            同じ提案が戻ってよいのは、考え直し予算が尽きた時だけ（設計ルール） */
         var avoidFp = st.proposal ? propFp(i, st.proposal) : null;
+        st.prevRisk = (st.proposal && st.proposal.kind === 2) ? st.proposal.risk : null;
         st.mode = "work"; st.proposal = null;
         /* 提案は作業開始時に先にロールしておく。ストリームの独り言や sampling の
            温度に「テル」として滲ませるため（出来の兆候は生成中にしか出せない） */
         st.pending = S.product ? genProposalFresh(i, avoidFp) : null;
         st.workStart = performance.now();
-        st.workDur = dur * 1000 / speedMult(i);
+        /* 待ち時間（調整6）： 自動化済みの工程は待たせない。ストリームは高速化し、
+           表示も要約ログになる。待つのは自分の判断がある工程だけ */
+        st.autoFast = st.auto >= 1;
+        st.workDur = dur * 1000 / speedMult(i) * (st.autoFast ? 0.25 : 1);
         st.streamLines = buildStreamLines(i);
         if (st.workDur < 1900) st.streamLines = st.streamLines.slice(0, 5).concat([st.streamLines[st.streamLines.length-1]]);
         st.streamTotal = streamTotalOf(st.streamLines);
@@ -1216,7 +1257,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         st.proposal = st.pending || genProposal(i);
         st.pending = null;
         st.mode = "decide";
-        if (st.auto >= 1) st.autoAt = performance.now() + (st.auto >= 2 ? 800 : 1500);
+        if (st.auto >= 1) st.autoAt = performance.now() + (st.auto >= 2 ? 350 : 600);
         beep(660, 880, 0.07, "sine");
         renderStage(i); renderProductBar();
       }
@@ -1275,6 +1316,15 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var pr = genProposal(i), tries = 0;
         while (avoidFp && propFp(i, pr) === avoidFp && tries < 30){ pr = genProposal(i); tries++; }
         if (avoidFp && propFp(i, pr) === avoidFp) pr = forceDifferentProposal(i, pr);
+        /* Gate： 考え直しではリスクが目に見えて動く（前回比 ±7pt 以上を保証） */
+        if (i === 2 && pr.kind === 2 && S.stages[i].prevRisk != null){
+          var prev = S.stages[i].prevRisk;
+          if (Math.abs(pr.risk - prev) < 7){
+            pr.risk = clamp(prev + (pr.risk >= prev ? 8 : -8) + randi(-2,2), 2, 60);
+            if (Math.abs(pr.risk - prev) < 7) pr.risk = clamp(prev - 9, 2, 60);
+          }
+          pr.prevRisk = prev; pr.riskMoved = pr.risk - prev;
+        }
         return pr;
       }
       function genProposal(i){
@@ -1295,7 +1345,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         if (i === 2){
           var appeal = clamp(Math.round(20 + tri()*70 * (mean/62)), 5, 98);
-          var risk = clamp(Math.round(32 - p*2.6 - appeal*0.12 + rand(-6,10)), 2, 50);
+          /* リスク表示＝実確率に校正： 表示した risk% そのものを失敗判定に使う。
+             隠れ補正は一切かけない（以前は表示16〜36%でも体感の通過率がズレていた） */
+          var risk = clamp(Math.round(46 - appeal*0.32 - p*2.2 - (S.gatePrep||0)*4 + rand(-3,3)), 2, 60);
           return { kind:2, head:pick(COPY_HEAD), appeal:appeal, risk:risk, slop:makeSlop(2),
                    shownAppeal:clamp(Math.round(appeal + rand(-nz,nz)),1,99) };
         }
@@ -1338,7 +1390,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         /* accept */
         st.proposal = null; st.mode = "autoWait";
-        if (!byAuto && (META.relics.hand||0) > 0){ var hb = 12*(META.relics.hand||0); S.money += hb; S.lifetimeEarned += hb; }
+        /* （旧レリック「手作業の美学」は廃止： レリックは周回の形を変える3種に絞った） */
         beep(520, 780, 0.08, "square");
         if (pr.kind === 0){
           P.title = proposalTitle(pr); P.genre = pr.genre; P.hook = pr.hook; P.sell = pr.sell; P.baseQ = pr.q;
@@ -1357,9 +1409,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           advance(2);
         } else if (pr.kind === 2){
           if (Math.random()*100 < pr.risk){
-            P.days += 2; P.reviewPenalty += 4; P.reviewFails++;
-            toast("審査に落ちた… 文面を直して再提出（品質 -4 / +2日）", "bad");
-            log("審査落ち。Gate が文面を作り直している。", "bad");
+            var gp = gatePenalty(), gd = gateResubmitDays();
+            P.days += gd; P.reviewPenalty += gp; P.reviewFails++;
+            toast("審査に落ちた… 再提出（品質 -" + gp + " / +" + gd + "日" + (S.gatePrep > 0 ? " — 審査対策Lv" + S.gatePrep + "が軽減" : "") + "）", "bad");
+            log("審査落ち（表示リスク " + pr.risk + "% ＝実確率）。審査対策Lv" + S.gatePrep + "： ペナルティ -" + gp + " / 再提出 +" + gd + "日。", "bad");
             beep(220, 110, 0.2, "sawtooth");
             st.rethinkLeft = st.rethinkMax;
             startWork(i, 1.6);
@@ -1461,7 +1514,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var P = S.product, qExp = finalQuality();
         if (S.buffs.qualityPlus) S.buffs.qualityPlus = 0;
         var w = P.estW || Math.round(qNoise(0));
-        var qAct = clamp(qExp + Math.round(rand(-1,1) * w * 0.85), 3, 98);
+        /* 検証LLM（調整4）： 想定と実績の大きな外れを減らす。検証Lvが高い工程ほどブレが縮む */
+        var verifyLv = S.stages[0].verify || 0;
+        var qAct = clamp(qExp + Math.round(rand(-1,1) * w * 0.85 * (1 - verifyLv*0.22)), 3, 98);
         var trend = (S.buffs.trendGenre && P.genre === S.buffs.trendGenre && S.buffs.trendGames > 0);
         if (trend) S.buffs.trendGames--;
         /* 初動バースト： 発売した瞬間の売上を、その場で事件として出す */
@@ -1469,8 +1524,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (world.genre && P.genre === world.genre && world.days > 0) wmult *= 1.5;
         if (world.rival > 0) wmult *= 0.75;
         if (world.sale > 0) wmult *= 1.25;
-        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500) * (trend ? 1.35 : 1) * wmult * 2.4 * rand(0.9, 1.1) * (S.mailBuffs.promoBoost ? 1.15 : 1)));
-        var unitPrice = Math.max(3, Math.round(qAct * 0.55));
+        /* 収入側の軸（調整3）： 単価 × priceMult、フォロワー変換 × convMult、
+           調査の売上倍率・レリック収入倍率・評判は totalSalesMult に集約。
+           目安は「各時代で次の購入まで2〜3本」— 倍率が積み上がると到達本数が目に見えて減る */
+        var usedSalesBuff = S.buffs.salesGames > 0;
+        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500 * convMult()) * (trend ? 1.35 : 1) * wmult * 2.4 * rand(0.9, 1.1) * (S.mailBuffs.promoBoost ? 1.15 : 1) * priceMult() * totalSalesMult()));
+        if (usedSalesBuff) S.buffs.salesGames--;
+        var unitPrice = Math.max(3, Math.round(qAct * 0.55 * priceMult()));
         var units = burst > 0 ? Math.max(1, Math.round(burst / unitPrice)) : 0;
         var g = { title:P.title, genre:P.genre, q:qAct, promo:P.promoMult, promoName:P.promoName,
                   daysLeft:14, age:1, earned:burst, trend:trend, cost:P.cost };
@@ -1556,7 +1616,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var body = "";
         if (st.mode === "work"){
           /* 統合面（作業中）：面いっぱいに文字が流れる。提案はこの同じ面に生まれる */
-          body = '<div class="unified"><div class="term-head"><span class="th-dot"></span>STREAM — ' + esc(meta.bot) + " · " + esc(modelLabel(i)) + ' · temp 0.7<span class="th-live">LIVE</span></div>'
+          body = '<div class="unified"><div class="term-head"><span class="th-dot"></span>' + (st.autoFast ? "要約ログ — 自動化済み（高速処理・待つのは判断のある工程だけ） — " : "STREAM — ") + esc(meta.bot) + " · " + esc(modelLabel(i)) + ' · temp 0.7<span class="th-live">' + (st.autoFast ? "AUTO" : "LIVE") + "</span></div>"
             + '<div class="worklog" id="wl' + i + '"></div>'
             + '<div class="stream-meta" id="wm' + i + '"><span class="sm-tok">tokens 0</span><span>-- tok/s</span><span>経過 0.0s</span></div>'
             + '<div class="pbar"><i id="pw' + i + '"></i></div></div>';
@@ -1594,8 +1654,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           stakes = '<span class="stake hot">残バグ <b>' + pr.plan.leave + ' 件</b></span><span class="stake">期間 <b>+' + pr.plan.days + '日</b></span><span class="stake">追加コスト <b>' + money(pr.plan.cost) + '</b></span><span class="stake">現在 ' + P.days + "日経過</span>";
         } else if (pr.kind === 2){
           lines = "見出し： <b>" + esc(pr.head) + "</b><br>訴求力の見立て： <b>" + pr.shownAppeal + "</b><br>"
-            + (pr.risk >= 30 ? '<span class="warn">攻めた文面。審査で弾かれる可能性がある</span>' : '<span class="good">無難めの文面。審査は通しやすそう</span>');
-          stakes = '<span class="stake hot">審査落ちリスク <b>' + pr.risk + '%</b></span><span class="stake">落ちると <b>品質-4 / +2日</b></span>';
+            + (pr.risk >= 30 ? '<span class="warn">攻めた文面。審査で弾かれる可能性がある</span>' : '<span class="good">無難めの文面。審査は通しやすそう</span>')
+            + '<br>審査落ちリスク <b>' + pr.risk + '%</b>（表示＝実確率。そのまま判定に使う）'
+            + (pr.riskMoved != null ? '<br><span class="' + (pr.riskMoved < 0 ? "good" : "warn") + '">考え直しでリスクが動いた： 前回 ' + pr.prevRisk + '% → 今回 ' + pr.risk + '%（' + (pr.riskMoved > 0 ? "+" : "") + pr.riskMoved + 'pt）</span>' : "")
+            + '<br>審査対策 Lv' + S.gatePrep + " — 落ちても品質 -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日";
+          stakes = '<span class="stake hot">審査落ちリスク <b>' + pr.risk + '%（実確率）</b></span><span class="stake">落ちると <b>品質-' + gatePenalty() + " / +" + gateResubmitDays() + '日</b></span><span class="stake">審査対策 <b>Lv' + S.gatePrep + "</b></span>";
         } else {
           lines = "手法： <b>" + esc(pr.name) + "</b><br>届く範囲はフォロワー " + S.followers.toLocaleString("en-US") + " 人と宣伝の倍率で決まる。"
             + (S.buffs.promoDiscount ? '<br><span class="good">市場調査の割引が効いている（-25%）</span>' : "")
@@ -1732,12 +1795,17 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         } else if (S.mailStep === 1){
           var wrong = !correct;
           var arr = (MAIL_SUMS[m.id] || MAIL_SUMS.other)[wrong ? "ng" : "ok"];
-          S.mailProp = { text: pick(arr), wrong: wrong };
+          /* 原文との一致度（調整5）： 要約の正しさが数値で見える。
+             一致度は連携モデルと自動化段階で上がる — 正しい要約は高く、取り違えは低く出る */
+          var autoLv = S.mailOwned ? S.mailAuto.reduce(function(a,b){return a+b;},0) : 0;
+          var match = wrong ? randi(38, 58) + S.mailTier*2 : randi(84, 94) + S.mailTier + autoLv;
+          S.mailMatch = clamp(match, 5, 99);
+          S.mailProp = { text: pick(arr), wrong: wrong, match: S.mailMatch };
         } else if (S.mailStep === 2){
           var prevWrong = S.mailProp && S.mailProp.wrong;
           var grp = MAIL_DRAFTS[prevWrong ? "ng" : "ok"];
           var arr2 = grp[m.id] || grp.other;
-          S.mailProp = { text: pick(arr2), wrong: !!prevWrong };
+          S.mailProp = { text: pick(arr2), wrong: !!prevWrong, match: S.mailMatch };
         } else {
           S.mailProp = { final: true, wrong: !!(S.mailProp && S.mailProp.wrong) };
         }
@@ -1750,7 +1818,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         while (prevFp && mailPropFp() === prevFp && tries < 12){ genMailPropOnce(); tries++; }
         if (prevFp && mailPropFp() === prevFp) forceDifferentMailProp();
         S.mailPropStep = S.mailStep;
-        if (S.mailOwned && S.mailAuto[S.mailStep]) S.mailAutoAt = performance.now() + 1100;
+        if (S.mailOwned && S.mailAuto[S.mailStep]) S.mailAutoAt = performance.now() + 450;
         renderMail();
       }
       function mailDecide(dir, byAuto){
@@ -1761,7 +1829,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           if (dir > 0){
             if (pr.cls === "spam"){
               if (m.id === "spam"){ log("迷惑メールを正しく振り分けた。", "good"); closeMail(); }
-              else { S.followers = Math.max(0, S.followers - 2); toast("大事なメールを迷惑メールとして捨ててしまった… フォロワー -2", "bad"); closeMail("大事なメールを誤って破棄した。", "bad"); }
+              else { S.missedBonus++; S.followers = Math.max(0, S.followers - 2); toast("大事なメールを迷惑メールとして捨ててしまった… 送信特典も見逃した", "bad"); closeMail("大事なメールを誤って破棄した（見逃した特典として記録）。", "bad"); }
               return;
             }
             if (pr.cls === "info"){ log("情報メールとして保管した。"); closeMail(); return; }
@@ -1775,26 +1843,32 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           if (S.mailRethink <= 0){ toast("考え直しの上限 — この内容で進むしかない"); return; }
           S.mailRethink--; genMailProp(); return;
         }
-        /* step 3: send approval */
+        /* step 3: send approval — メールは罰ではなく目に見えるメリットで設計する（調整5）。
+           送信完了には確実で目に見える報酬： フォロワー増＋評判（全売上に効く）。
+           放置・見送りは罰ではなく「見逃した特典」として見えるだけに留める */
         if (dir > 0){
           if (!byAuto){ S.month.reads++; if (!pr.wrong) S.month.hits++; }
           if (pr.wrong){
+            S.missedBonus++;
             S.money -= 25; S.followers = Math.max(0, S.followers - 5);
-            toast("要約の取り違えのまま送信… 相手が混乱した（-$25 / フォロワー -5）", "bad");
-            log("メール事故： ズレた下書きを送信してしまった。エラーの伝播。", "bad");
+            toast("要約の取り違えのまま送信… 送信特典（フォロワー+7／評判+1）は見逃した", "bad");
+            log("メール事故： ズレた下書きを送信。送信特典は得られなかった（見逃した特典として記録）。", "bad");
             beep(220, 110, 0.2, "sawtooth");
           } else {
-            S.followers += 4;
+            var fanReward = 7 + (m.id === "fan" ? 3 : 0);
+            S.followers += fanReward;
+            S.rep = (S.rep||0) + 1;
             if (m.id === "bug"){ S.mailBuffs.bugCut = 2; }
             if (m.id === "press"){ S.mailBuffs.promoBoost = 1; }
-            if (m.id === "fan"){ S.followers += 3; }
-            log("メールを送信。丁寧な対応が評判になった（フォロワー +4）", "good");
+            log("メールを送信完了。特典（確定）： フォロワー +" + fanReward + " ／ 評判 +1（評判 " + S.rep + " — 全売上 +" + (S.rep*2) + "%が積み上がる）", "good");
             beep(620, 880, 0.09, "square");
-            cheer("✓ 要約ミスなし送信 — 丁寧な対応が評判になった");
+            cheer("✓ 送信完了の特典 — フォロワー <b>+" + fanReward + "</b> ／ 評判 <b>+1</b>（全売上 +" + (S.rep*2) + "%）");
           }
           closeMail(); return;
         }
-        log("送信を見送った。事故は回避できたが、返信は届いていない。");
+        S.missedBonus++;
+        log("送信を見送った。罰はない — ただ送信特典（フォロワー+7／評判+1）を見逃した。");
+        toast("見逃した特典： フォロワー+7／評判+1（罰ではなく機会損失）");
         closeMail();
       }
       function mailSummaryHtml(autoN){
@@ -1814,8 +1888,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + "解禁条件： 工程1〜4の自動判断Lv1（現在 " + autoN + " / 4）";
         }
         var cur = S.mailCur ? '<div class="ms-line">処理中： 『' + esc(S.mailCur.subject) + "』 — " + MAIL_STEP_NAMES[S.mailStep] + "（" + (S.mailStep+1) + " / 4）" + (S.mailOwned && S.mailAuto[S.mailStep] ? ' <b style="color:#7ee2a8">· Keigoが自動処理中</b>' : " · あなたの判断待ち") + "</div>" : "";
-        var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 1週間以上放置すると評判が少しずつ下がる</div>'
-          : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。そろそろ捌きたい。</div>' : "";
+        var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 罰より先に、1件ごとの送信特典（フォロワー+7／評判+1）が溜まっている</div>'
+          : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。捌くほどフォロワーと評判が積み上がる。</div>' : "";
+        if (S.missedBonus > 0) warn += '<div class="ms-line amber">見逃した特典： ' + S.missedBonus + ' 件分（フォロワー約 +' + (S.missedBonus*7) + ' ／ 評判 +' + S.missedBonus + ' 相当）— 罰ではなく、捌けば得られた分</div>';
+        if (S.rep > 0) warn += '<div class="ms-line">評判 ' + S.rep + ' — メール送信の積み上げで全売上 +' + (S.rep*2) + '%</div>';
         var latest = n ? '<div class="ms-latest">最新： ' + esc(S.mailQueue[n-1].subject) + "（" + esc(S.mailQueue[n-1].from) + "）</div>"
           : '<div class="ms-latest">新着なし — ゲームが売れるほどメールは増える</div>';
         var buy = "";
@@ -1892,13 +1968,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           accSmall = pr.cls === "reply" ? "要約へ進む" : "この分類で確定";
           rejLabel = "← 分類し直させる";
         } else if (S.mailStep === 1 && pr){
-          propTitle = "要約案"; propBody = esc(pr.text) + "<br><span class='warn'>要約が間違っていると、下書きまで全部ズレる。原文と見比べたか？</span>";
+          propTitle = "要約案"; propBody = esc(pr.text) + "<br>原文との一致度： <b>" + (pr.match != null ? pr.match : (S.mailMatch != null ? S.mailMatch : "—")) + "%</b>（連携モデル／自動化段階で上がる。低い時は原文と見比べる）<br><span class='warn'>要約が間違っていると、下書きまで全部ズレる。原文と見比べたか？</span>";
           accSmall = "この要約で下書きへ";
         } else if (S.mailStep === 2 && pr){
-          propTitle = "返信の下書き"; propBody = esc(pr.text);
+          propTitle = "返信の下書き"; propBody = esc(pr.text) + (S.mailMatch != null ? "<br>土台の要約の原文との一致度： <b>" + S.mailMatch + "%</b>" : "");
           accSmall = "この下書きで最終確認へ";
         } else if (S.mailStep === 3 && pr){
-          propTitle = "送信の最終承認"; propBody = "この内容で実際に送信する。ここが人間に残る最後の関門。";
+          propTitle = "送信の最終承認"; propBody = "この内容で実際に送信する。ここが人間に残る最後の関門。<br><span class='good'>送信完了の特典（確実）： フォロワー +7" + (m.id === "fan" ? "+3" : "") + " ／ 評判 +1（全売上 +2%）" + (m.id === "bug" ? " ／ 次作のバグ -2件" : "") + (m.id === "press" ? " ／ 次作の宣伝ブースト" : "") + "</span>" + (S.mailMatch != null ? "<br>原文との一致度： <b>" + S.mailMatch + "%</b>" : "");
           accLabel = "送信する →"; accSmall = "取り返しはつかない"; rejLabel = "← 送信しない"; 
         }
         return '<div class="mm-from">✉ <b>' + esc(m.subject) + "</b> — " + esc(m.from) + "（" + esc(m.tag) + "）</div>"
@@ -1955,6 +2031,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function startResWork(r, durMs){
         var now = performance.now();
+        /* 自動化済みの段階は高速＋要約ログ（調整6） */
+        if (S.resAuto[r.step]) durMs = Math.min(durMs, 550);
         r.workEnd = now + durMs;
         r.streamStart = now; r.streamDur = durMs;
         r.streamLines = buildResStream(r.step);
@@ -1991,9 +2069,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var opt;
         if (r.step === 3){
           var trend = pick(GENRES);
-          opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている", trend:trend, kind:pick(["trend","quality","promo"]) };
+          opt = { text:"「" + r.choices[0] + "」は『" + trend + "』を求めている", trend:trend, kind:pick(["trend","quality","promo","sales"]) };
           if (opt.kind === "quality") opt.text = "「" + r.choices[0] + "」は完成度に敏感。次作は質を盛るべき";
           if (opt.kind === "promo") opt.text = "「" + r.choices[0] + "」は " + r.choices[1] + " で見つけた層。宣伝の打ち先が見えた";
+          if (opt.kind === "sales") opt.text = "「" + r.choices[0] + "」の購買導線が見えた。売上倍率として効く読みだ";
         } else {
           opt = { text: pick(stepDef.opts) };
         }
@@ -2017,7 +2096,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         r.avoidText = null;
         r.prop = opt;
-        if (S.resAuto[r.step]) S.resAutoAt = performance.now() + 1100;
+        if (S.resAuto[r.step]) S.resAutoAt = performance.now() + 450;
         renderResearch();
       }
       function resDecide(dir){
@@ -2038,6 +2117,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var p = S.resTier;
         if (r.prop.kind === "trend"){ S.buffs.trendGenre = r.prop.trend; S.buffs.trendGames = 3; log("調査完了： 次の3作は『" + r.prop.trend + "』がトレンドに乗りやすい。", "good"); }
         else if (r.prop.kind === "quality"){ S.buffs.qualityPlus = 6 + p*4; log("調査完了： 次作の想定品質 +" + S.buffs.qualityPlus + "。", "good"); }
+        else if (r.prop.kind === "sales"){ S.buffs.salesMult = 0.30 + p*0.10; S.buffs.salesGames = 3; log("調査完了： 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + " が次の3作の全売上に乗る（明示）。", "good"); toast("調査の成果 — 売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + "（次の3作）", "good"); }
         else { S.buffs.promoDiscount = 1; log("調査完了： 次作の宣伝費 -25%。", "good"); }
         toast("市場調査が完了 — インサイト獲得", "good");
         S.res = null;
@@ -2064,6 +2144,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (S.buffs.trendGenre && S.buffs.trendGames > 0) buffParts.push("トレンド： 『" + esc(S.buffs.trendGenre) + "』あと " + S.buffs.trendGames + " 作");
         if (S.buffs.qualityPlus) buffParts.push("次作の品質 +" + S.buffs.qualityPlus);
         if (S.buffs.promoDiscount) buffParts.push("次作の宣伝費 -25%");
+        if (S.buffs.salesGames > 0) buffParts.push("売上倍率 ×" + (1 + S.buffs.salesMult).toFixed(2) + " あと " + S.buffs.salesGames + " 作");
         var buffs = buffParts.join(" ／ ");
         hint.innerHTML = buffs ? '<span class="buffline">' + buffs + "</span>" : "インサイトなし";
         if (!r){
@@ -2111,7 +2192,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var ti = S.liveTypeIdx % 4;
         p.autoIdx = ti;
         S.liveProp = p;
-        if (ti < 3 && S.liveAuto[ti]) S.liveAutoAt = performance.now() + 1100;
+        if (ti < 3 && S.liveAuto[ti]) S.liveAutoAt = performance.now() + 500;
         renderLive();
       }
       function liveDecide(dir){
@@ -2300,9 +2381,31 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         else h += upRow("考え直し上限", "最大まで増やした。", "上限 7 回", "MAX", "—", false, true, false);
         /* 自動化する */
         h += groupHead("自動化する — 自動判断", "この工程の判断をbotが代行する。価格は跳躍 — 遠い到達点。まず数本売って、質で稼ぐ力を付けてから");
-        if (st.auto < 2) h += upRow("自動判断 Lv" + (st.auto+1), st.auto === 0 ? "この工程の判断をボットが代行する。考え直しのコストかさ増しがほぼ消える。4工程すべてLv1で DISPLAY 5 が解禁。" : "判断が速く・賢くなる。見切りの精度も上がり、無駄な考え直しが減る。", st.auto === 0 ? "なし（全部あなたの判断）" : "Lv" + st.auto, "購入する", money(AUTO_PRICES[st.auto]), S.money >= AUTO_PRICES[st.auto], false, true,
-          { delta: st.auto === 0 ? "判断： 手動 → 自動（約1.5秒で自動決定 ／ 考え直しコスト消滅）" : "自動判断 約1.5秒 → 約0.8秒 ／ 見切りの精度も向上", reco:recoRow === "auto", tier:tierChip(AUTO_PRICES[st.auto]), priceNum:AUTO_PRICES[st.auto] });
-        else h += upRow("自動判断 Lv2", "完全自動で回っている。", "Lv2", "MAX", "—", false, true, false);
+        if (st.auto < 2) h += upRow("自動判断 Lv" + (st.auto+1), st.auto === 0 ? "この工程の判断をボットが代行する。考え直しのコストかさ増しがほぼ消える。4工程すべてLv1で DISPLAY 5 が解禁。" : "精度に寄せた自動判断。過去の的中率（実績）を見て採用基準を自分で締め直す — 実績の悪い時期ほど厳しく、良い時期ほど任せる。無駄な自動の通しが減る。", st.auto === 0 ? "なし（全部あなたの判断）" : "Lv" + st.auto, "購入する", money(AUTO_PRICES[st.auto]), S.money >= AUTO_PRICES[st.auto], false, true,
+          { delta: st.auto === 0 ? "判断： 手動 → 自動（高速・要約ログ表示 ／ 考え直しコスト消滅）" : "自動判断： 一律基準 → 実績ベースの採用基準（的中率で締め具合が変わる）", reco:recoRow === "auto", tier:tierChip(AUTO_PRICES[st.auto]), priceNum:AUTO_PRICES[st.auto] });
+        else h += upRow("自動判断 Lv2", "実績ベースの採用基準で完全自動で回っている。", "Lv2", "MAX", "—", false, true, false);
+        /* Gate専用軸 — 審査対策（調整2） */
+        if (i === 2){
+          h += groupHead("Gate専用 — 審査対策", "Gateだけの軸。落ちた時の痛みを直接軽くし、表示リスクも下げる。考え直しではリスクが目に見えて動く");
+          if (S.gatePrep < 2) h += upRow("審査対策 Lv" + (S.gatePrep+1), "審査ガイドラインの事前対策を積む。落ちた時の品質ペナルティと再提出の日数が下がり、提案の表示リスクも -4pt される。", "Lv" + S.gatePrep + "（ペナルティ -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日）", "導入する", money(GATE_PREP_PRICES[S.gatePrep]), S.money >= GATE_PREP_PRICES[S.gatePrep], false, true,
+            { delta:"品質ペナルティ -" + gatePenalty() + " → -" + Math.max(0, gatePenalty()-2) + " ・ 再提出 +" + gateResubmitDays() + "日 → +" + Math.max(0, gateResubmitDays()-1) + "日 ・ 表示リスク -4pt", tier:tierChip(GATE_PREP_PRICES[S.gatePrep]), priceNum:GATE_PREP_PRICES[S.gatePrep] });
+          else h += upRow("審査対策 Lv2", "最大。落ちても品質ペナルティ 0、再提出の追加日数 0。", "Lv2", "MAX", "—", false, true, false);
+        }
+        /* 判断精度の軸 — 検証LLM（調整4） */
+        h += groupHead("判断精度 — 検証LLM", "想定レンジの信頼性を上げる。想定と実績の大きな外れが減り、読みが数字として育つ");
+        if ((st.verify||0) < 3) h += upRow("検証LLM Lv" + ((st.verify||0)+1), "別のLLMに提案を検証させる。想定品質レンジが狭まり、出荷時の想定→実績のブレも縮む。", "Lv" + (st.verify||0), "導入する", money(VERIFY_PRICES[st.verify||0]), S.money >= VERIFY_PRICES[st.verify||0], false, true,
+          { delta:"レンジ ±" + Math.round(qNoise(i)) + " → ±" + Math.round(clamp(20 - power(i)*1.8 - st.prompt*3.5 - ((st.verify||0)+1)*4, 1, 20)) + " ・ 出荷時の大外れ幅も縮小", tier:tierChip(VERIFY_PRICES[st.verify||0]), priceNum:VERIFY_PRICES[st.verify||0] });
+        else h += upRow("検証LLM Lv3", "最大。レンジはこれ以上狭まらない。", "Lv3", "MAX", "—", false, true, false);
+        /* 収入側の軸（調整3）— 宣伝工程のシートに集約 */
+        if (i === 3){
+          h += groupHead("収入を上げる — 単価と変換率", "価格の時代ジャンプに収入を追いつかせる軸。目安は「各時代で次の購入まで2〜3本」");
+          if (S.priceLv < 3) h += upRow("販売単価 Lv" + (S.priceLv+1), "1本あたりの販売単価を上げる。全ゲームの初動・日次売上にそのまま乗る。", "単価 ×" + priceMult().toFixed(2), "上げる", money(PRICE_LV_PRICES[S.priceLv]), S.money >= PRICE_LV_PRICES[S.priceLv], false, true,
+            { delta:"販売単価 ×" + priceMult().toFixed(2) + " → ×" + (1 + (S.priceLv+1)*0.35).toFixed(2) + "（全売上に適用）", tier:tierChip(PRICE_LV_PRICES[S.priceLv]), priceNum:PRICE_LV_PRICES[S.priceLv] });
+          else h += upRow("販売単価 Lv3", "最大。", "単価 ×" + priceMult().toFixed(2), "MAX", "—", false, true, false);
+          if (S.convLv < 3) h += upRow("フォロワー変換率 Lv" + (S.convLv+1), "フォロワーが売上に効く割合を上げる。フォロワーが多いほど効きが目に見えて大きくなる。", "変換 ×" + convMult().toFixed(2), "上げる", money(CONV_PRICES[S.convLv]), S.money >= CONV_PRICES[S.convLv], false, true,
+            { delta:"フォロワー変換 ×" + convMult().toFixed(2) + " → ×" + (1 + (S.convLv+1)*0.45).toFixed(2) + "（フォロワー " + S.followers + " 人なら差がそのまま売上差になる）", tier:tierChip(CONV_PRICES[S.convLv]), priceNum:CONV_PRICES[S.convLv] });
+          else h += upRow("フォロワー変換率 Lv3", "最大。", "変換 ×" + convMult().toFixed(2), "MAX", "—", false, true, false);
+        }
         h += '<button type="button" class="sh-close" data-close>閉じる（作業に戻る）</button>';
         openSheet(h);
         var rows = $("sheet").querySelectorAll(".up-row");
@@ -2311,7 +2414,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         actions.push(cNext ? function(){ var t0 = stageTier(i); var b0 = boostedStage(i); var d = "tok/s 約" + tokAt(i, power(i), st.cloud, b0) + " → 約" + tokAt(i, power(i) + (cNext.power - c.power), st.cloud + 1, true) + " ・ 作業 " + workStr(i, power(i), b0) + " → " + workStr(i, power(i) + (cNext.power - c.power), true) + " ・ 月額 " + money(cNext.monthly); st.cloud++; d += rankSuffix(i, t0); log(meta.bot + " のクラウドを " + cNext.name + " に変更（月額 " + money(cNext.monthly) + "）。", "good"); bought("クラウド " + cNext.name, d, "stage", i); afterBuy(i); } : null);
         actions.push(st.prompt < 3 ? function(){ var t0 = stageTier(i); var d = qualDelta(i, 1, 1); S.money -= PROMPT_PRICES[st.prompt]; st.prompt++; d += rankSuffix(i, t0); log(meta.bot + " がプロンプト講座 Lv" + st.prompt + " を修了。", "good"); bought("プロンプト講座 Lv" + st.prompt, d, "stage", i); afterBuy(i); } : null);
         actions.push(st.rejectPlus < 4 ? function(){ var d = "考え直し上限 " + (3 + st.rejectPlus) + "回 → " + (4 + st.rejectPlus) + "回"; S.money -= REJECT_PRICES[st.rejectPlus]; st.rejectPlus++; log(meta.bot + " の考え直し上限が " + (3 + st.rejectPlus) + " 回になった。", "good"); bought("考え直し上限 +1", d, "stage", i); afterBuy(i); } : null);
-        actions.push(st.auto < 2 ? function(){ var t0 = stageTier(i); var d = st.auto === 0 ? "判断： 手動 → 自動" : "自動判断 約1.5秒 → 約0.8秒"; S.money -= AUTO_PRICES[st.auto]; st.auto++; d += rankSuffix(i, t0); log(meta.bot + " の自動判断が Lv" + st.auto + " に。" + (S.stages.every(function(s){return s.auto>=1;}) ? " 全工程Lv1 — DISPLAY 5 が買えるようになった！" : ""), "gold"); bought("自動判断 Lv" + st.auto, d, "stage", i); afterBuy(i); } : null);
+        actions.push(st.auto < 2 ? function(){ var t0 = stageTier(i); var d = st.auto === 0 ? "判断： 手動 → 自動（高速・要約ログ）" : "自動判断： 実績ベースの採用基準に移行"; S.money -= AUTO_PRICES[st.auto]; st.auto++; d += rankSuffix(i, t0); log(meta.bot + " の自動判断が Lv" + st.auto + " に。" + (S.stages.every(function(s){return s.auto>=1;}) ? " 全工程Lv1 — DISPLAY 5 が買えるようになった！" : ""), "gold"); bought("自動判断 Lv" + st.auto, d, "stage", i); afterBuy(i); } : null);
+        if (i === 2) actions.push(S.gatePrep < 2 ? function(){ var d = "品質ペナルティ -" + gatePenalty() + " → -" + Math.max(0, gatePenalty()-2) + " ・ 再提出 +" + gateResubmitDays() + "日 → +" + Math.max(0, gateResubmitDays()-1) + "日"; S.money -= GATE_PREP_PRICES[S.gatePrep]; S.gatePrep++; log("Gate の審査対策が Lv" + S.gatePrep + " に。落ちても品質 -" + gatePenalty() + " / 再提出 +" + gateResubmitDays() + "日。", "good"); bought("審査対策 Lv" + S.gatePrep, d, "stage", i); afterBuy(i); } : null);
+        actions.push((st.verify||0) < 3 ? function(){ var d = "レンジ ±" + Math.round(qNoise(i)) + " → ±" + Math.round(clamp(20 - power(i)*1.8 - st.prompt*3.5 - ((st.verify||0)+1)*4, 1, 20)); S.money -= VERIFY_PRICES[st.verify||0]; st.verify = (st.verify||0) + 1; log(meta.bot + " に検証LLM Lv" + st.verify + " を導入。想定レンジの信頼性が上がった。", "good"); bought("検証LLM Lv" + st.verify, d, "stage", i); afterBuy(i); } : null);
+        if (i === 3){
+          actions.push(S.priceLv < 3 ? function(){ var d = "販売単価 ×" + priceMult().toFixed(2) + " → ×" + (1 + (S.priceLv+1)*0.35).toFixed(2); S.money -= PRICE_LV_PRICES[S.priceLv]; S.priceLv++; log("販売単価が Lv" + S.priceLv + " に。全売上が単価 ×" + priceMult().toFixed(2) + " で計算される。", "good"); bought("販売単価 Lv" + S.priceLv, d, "stage", i); afterBuy(i); } : null);
+          actions.push(S.convLv < 3 ? function(){ var d = "フォロワー変換 ×" + convMult().toFixed(2) + " → ×" + (1 + (S.convLv+1)*0.45).toFixed(2); S.money -= CONV_PRICES[S.convLv]; S.convLv++; log("フォロワー変換率が Lv" + S.convLv + " に。フォロワーが売上に効く割合が上がった。", "good"); bought("フォロワー変換率 Lv" + S.convLv, d, "stage", i); afterBuy(i); } : null);
+        }
         var btns = $("sheet").querySelectorAll("[data-buybtn]");
         for (var k=0;k<btns.length && k<actions.length;k++){
           if (actions[k] && !btns[k].disabled) (function(fn){ btns[k].addEventListener("click", fn); })(actions[k]);
@@ -2430,8 +2539,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function openMA(){
         sheetKind = "ma"; maArmed = false;
         var pt = maPoints();
+        var avgInc = avgIncomePerGame(), nxtP = nextPurchasePrice();
+        var ratioTxt = (avgInc > 0 && nxtP > 0) ? "1本あたり収入 " + money(avgInc) + " ／ 次の購入 " + money(nxtP) + "（約" + (nxtP/avgInc).toFixed(1) + "本分）" + (nxtP > avgInc*8 ? " — <b>8倍超： ここが転生の提示地点</b>" : "") : "最初の1本を出荷すると、売却額と「次の購入まで何本か」がここに出る";
+        var nextRelic = RELICS.filter(function(r){ return (META.relics[r.key]||0) < r.max; })[0];
         var h = "<h2>🏢 M&amp;A — 事業を売却して、新規事業を始める</h2>"
-          + '<div class="sh-sub">会社を売り払い、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは遊び方そのものを変える。今のランは売却で終了する。</div>'
+          + '<div class="sh-sub">会社を売り払い、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>周回の形を変えるものだけ</b>（DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
           + '<div class="stat-grid">'
           + '<div class="stat-cell"><div class="sc-k">累計売上</div><div class="sc-v">' + money(S.lifetimeEarned) + "</div></div>"
           + '<div class="stat-cell"><div class="sc-k">出荷したゲーム</div><div class="sc-v">' + S.shipped + " 本</div></div>"
@@ -2485,7 +2597,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + "<b>考え直しは有限。</b> 1制作ごとに考え直せる回数には上限があり、尽きると同じ提案しか返ってこない。上限はアップグレードで増やせる。考え直すたびに金と時間もかかる — どこで見切るかが判断。<br>"
           + "<b>LLMを育てる。</b> ボットのアイコンをタップするとアップグレード： グラボ換装（ローカルモデル↑）、クラウド月額プラン（上限↑）、プロンプト講座、考え直し上限、自動判断。良いLLMは考え直しが少なくて済む提案を出す。アップグレード画面は目的別（質を上げる／判断を楽にする／自動化する）に分かれ、各行に買う前後の数値、今の詰まり、おすすめが出る。効果は小さな加算ではなく段で効く — 買った瞬間に tok/s やレンジ幅が変わり、効いた先のディスプレイが光る。特に<b>初めての質の強化には初回ボーナス</b>が付く（作業速度と tok/s が段で跳ね上がる。+数%の誤差級は置いていない）。買うほどボットの<b>段位</b>（素体機→改修機→強化機→精鋭機→旗艦機）が上がって顔つきが変わり、買った物が画面に残り続ける。買えない行には赤字で「あと $X で買える」が出るので、近いご褒美が常に1つ見える状態を保てる。価格は序盤ほど安く、段階が上がるほど重くなる設計。<b>自動判断だけは遠くに置いてある</b> — 数本売って稼ぐ力を付けてから、1工程ずつ届くのが目安。<br>"
           + "<b>画面を広げる。</b> 机は最初1/4しか使っていない。全工程の自動判断Lv1 → <b>DISPLAY 5（メール）</b>、その自動化4つ → <b>DISPLAY 6（市場調査）</b>、その自動化4つ → <b>DISPLAY 7（運営）</b>で 4/4。メールは 振り分け→要約→下書き→送信承認 の4判断で、届く頻度は控えめ。要約の取り違えは下書きまで伝播する。<br>"
-          + "<b>ゴールと転生。</b> 4/4に届いたら（届かなくても）<b>M&Aで事業を売却</b>でき、買収ptでレリックを買って全然違う遊び方の新規事業を始められる。価格改定など、最後まで自動化できない仕事も残る。<br>"
+          + "<b>ゴールと転生。</b> 4/4に届いたら（届かなくても）<b>M&Aで事業を売却</b>でき、買収ptでレリックを買って全然違う遊び方の新規事業を始められる。売却額とレリック獲得数はトップバーに常時表示され、次の購入価格が1本の収入の8倍を超えると転生が提示される。レリックは周回の形を変える3種だけ（DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率）。価格改定など、最後まで自動化できない仕事も残る。<br>"
+          + "<b>新しい軸。</b> Gateには専用軸<b>審査対策</b>（落ちた時の品質ペナルティ -4→-2→0、再提出も短縮。リスク表示は実確率で、考え直すと目に見えて動く）。Hypeの画面には<b>販売単価</b>と<b>フォロワー変換率</b>（収入側の軸）、各工程には<b>検証LLM</b>（想定レンジの信頼性↑）。自動判断Lv2は一律基準ではなく<b>実績ベースの採用基準</b>で締める。DISPLAY 6の調査成果には<b>売上倍率</b>が明示される。<br>"
+          + "<b>メールはメリットで回す。</b> 送信完了には確実な特典（フォロワー増＋評判＝全売上に効く）が付き、見送りは罰ではなく「見逃した特典」として見えるだけ。要約には<b>原文との一致度</b>が数値で出る。自動化済みの工程は高速の要約ログ表示になり、待つのは自分の判断がある工程だけ。<br>"
           + "<b>LLMには個性がある。</b> Pitch-1は自信過剰な企画屋、Forgeは心配性な完璧主義者、Gateは規約オタクの門番、Hypeはテンションで殴る宣伝屋。提案カードの <b>AI SLOP</b> 欄には、根拠のない自信とバズワードが無加工で垂れ流される。数字（賭け金）だけは本物なので、笑いながら数字で判断すること。<br>"
           + "<b>読みの材料。</b> 提案には<b>想定品質のレンジ</b>が出る（幅はLLMの質で決まる。弱いLLMほど幅が広く、読みにくい）。各botの<b>実績（的中率・平均品質）</b>、世界情勢のブームや販売中タイトルとの<b>ジャンルの被り</b>も判断軸になる。そして作業ストリームの<b>独り言と sampling の温度</b>には、提案の出来を示す兆候（テル）が滲む — temp が低く候補が早く収束する時は手応えがあり、発散している時は怪しい。出荷すると<b>結果発表</b>で想定と実際が突き合わされ、効いた判断が名前付きで返ってくる。月末のレシートには<b>今月の読み的中率</b>も載る。<br>"
           + "<b>借金になっても詰まない。</b> 資金がマイナスでも月額請求は猶予され、即終了にはならない（強制終了は -$5,000 から）。脱出手段は3つ： ①上の赤いボタン／ターミナル <b>loan</b> の緊急融資 +$1,500（月1回、余裕のある月末に自動返済） ②ターミナル <b>gig</b> の単発バイト +$120（3日に1回、いつでも使える最後の稼ぎ口） ③ターミナル <b>cut</b> で全クラウドを無料枠に戻し月額を消す（質は下がる）。<br>"
@@ -2506,6 +2620,22 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         for (var k=0;k<4;k++) meter[k].className = k < screenUsed() ? "on" : "";
         $("btnMA").disabled = !(S.shipped >= 1);
         $("btnMA").textContent = S.goalReached ? "M&Aで売却（ゴール到達）" : "M&Aで売却";
+        /* 転生の置き場所（調整1）： 売却額とレリック獲得数を常時表示 */
+        var maValEl = $("tbMAVal"), maPtEl = $("tbMAPt");
+        if (maValEl) maValEl.textContent = money(S.lifetimeEarned);
+        if (maPtEl) maPtEl.textContent = "+" + maPoints() + " pt";
+        /* 次の購入価格が1本の収入の8倍超の地点で「売ると次の周回で○○が変わる」を提示 */
+        var co = $("maCallout");
+        if (co){
+          var avgI = avgIncomePerGame(), nxtPr = nextPurchasePrice();
+          var nr = RELICS.filter(function(r){ return (META.relics[r.key]||0) < r.max; })[0];
+          if (S.shipped >= 1 && avgI > 0 && nxtPr > avgI * 8){
+            co.hidden = false;
+            co.innerHTML = "🏢 <b>転生の提示地点</b> — 次の購入 " + money(nxtPr) + " は1本の収入 " + money(avgI) + " の <b>" + (nxtPr/avgI).toFixed(1) + "倍</b>。今売ると <b>+" + maPoints() + " pt</b>" + (nr ? "、次の周回で <b>" + esc(nr.name) + "</b> が変わる（" + esc(nr.eff) + "）" : "") + '　<button type="button" class="mt-btn" id="maCalloutBtn">M&amp;A画面を開く</button>';
+            var cb = $("maCalloutBtn");
+            if (cb) cb.addEventListener("click", function(){ openMA(); });
+          } else co.hidden = true;
+        }
         var loanBtn = $("btnLoan");
         if (loanBtn){
           loanBtn.hidden = !(S.money < 0);
@@ -2667,7 +2797,17 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
               : pr.kind === 1 ? 100 - pr.plan.leave*6 - pr.plan.days*2
               : pr.kind === 2 ? 100 - pr.risk*1.6
               : pr.mult * 55;
-            if (est >= (st.auto >= 2 ? 46 : 52) || st.rethinkLeft <= 0) decide(i, 1, true);
+            /* 自動判断Lv2は精度に寄せる（調整4）： 実績ベースの採用基準。
+               このbotの過去の的中率を見て基準を締め直し、企画は最も弱い数字で保守的に見る */
+            var thr = 52;
+            if (st.auto >= 2){
+              var bs = S.botStats[i];
+              var rate = (bs && bs.judged >= 3) ? bs.hit / bs.judged : 0.55;
+              thr = Math.round(64 - rate * 24); /* 的中率が高いbotは任せ、低いbotは厳しく */
+              if (pr.kind === 0) est = Math.min(pr.g1, pr.g2, pr.g3) * 0.6 + est * 0.4;
+              if (pr.kind === 2) est = 100 - pr.risk * 1.9;
+            }
+            if (est >= thr || st.rethinkLeft <= 0) decide(i, 1, true);
             else decide(i, -1, true);
           }
         }
@@ -2679,7 +2819,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         /* mail auto steps — 自動化を買った瞬間に開いていたメールにも効くよう、タイマ未セットならその場で仕掛ける */
         if (S.mailCur && S.mailProp && S.mailOwned && S.mailAuto[S.mailStep]){
-          if (!S.mailAutoAt) S.mailAutoAt = now + 1100;
+          if (!S.mailAutoAt) S.mailAutoAt = now + 450;
           else if (now >= S.mailAutoAt){ S.mailAutoAt = 0; mailDecide(1, true); }
         }
         /* research — メールと同じ穴の修正： 提案が表示された後に自動化を買うと
@@ -2687,7 +2827,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
            タイマ未セットなら tick 側でその場で仕掛ける */
         if (S.res && !S.res.prop && S.res.workEnd && now >= S.res.workEnd){ S.res.workEnd = 0; genResProp(); }
         if (S.res && S.res.prop && S.resAuto[S.res.step]){
-          if (!S.resAutoAt) S.resAutoAt = now + 1100;
+          if (!S.resAutoAt) S.resAutoAt = now + 450;
           else if (now >= S.resAutoAt){ S.resAutoAt = 0; resDecide(1); }
         }
         if (S.res && !S.res.prop) updateResStream();
@@ -2697,7 +2837,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (S.liveProp){
           var lai = (S.liveProp.autoIdx != null ? S.liveProp.autoIdx : S.liveTypeIdx % 4);
           if (lai < 3 && S.liveAuto[lai]){
-            if (!S.liveAutoAt) S.liveAutoAt = now + 1100;
+            if (!S.liveAutoAt) S.liveAutoAt = now + 500;
             else if (now >= S.liveAutoAt){ S.liveAutoAt = 0; liveDecide(1); }
           }
         }
@@ -2716,10 +2856,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             if (world.genre && g.genre === world.genre && world.days > 0) wmult *= 1.5; /* ジャンルブーム */
             if (world.rival > 0) wmult *= 0.75; /* 競合大作・炎上で埋もれる */
             if (world.sale > 0) wmult *= 1.25; /* ストアセール */
-            var daily = g.q * 0.8 * g.promo * (1 + S.followers/500) * (g.trend ? 1.35 : 1) * decay * launch * wmult;
+            var daily = g.q * 0.8 * g.promo * (1 + S.followers/500 * convMult()) * (g.trend ? 1.35 : 1) * decay * launch * wmult * priceMult() * totalSalesMult();
             daily = Math.max(3, Math.round(daily * rand(0.85, 1.15))); /* 販売中は最低限の売上は立つ */
             g.earned += daily; earnedToday += daily; g.daysLeft--;
-            var unitPrice = Math.max(3, Math.round(g.q * 0.55));
+            var unitPrice = Math.max(3, Math.round(g.q * 0.55 * priceMult()));
             salesToday.push({ title:g.title, units:Math.max(1, Math.round(daily / unitPrice)), amt:daily });
           });
           if (S.mailBuffs.promoBoost) S.mailBuffs.promoBoost = 0;
