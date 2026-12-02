@@ -521,6 +521,18 @@ color:var(--gold-ink); font-weight:800; font-size:15.5px; margin-top:12px; line-
 }
 .ma-big small{ display:block; font-size:11px; font-weight:700;}
 .ma-big.armed{ background:var(--red); border-color:var(--red); color:#fff;}
+.ma-big.start{ background:var(--green); border-color:var(--green); color:#07271a;}
+/* 事業の合間（売却済み・新規事業未開始）のバナー */
+.ma-between{
+border:2px solid var(--gold); background:#171106; border-radius:8px; padding:12px 14px; margin-bottom:12px;
+font-size:12.5px; line-height:1.65; color:var(--ink);
+}
+.ma-between .mb-row{ display:flex; align-items:baseline; gap:18px; flex-wrap:wrap; margin-top:4px;}
+.ma-between .mb-gain{ font-size:28px; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; line-height:1.2;}
+.ma-between .mb-pt{ font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.2;}
+.ma-between .mb-k{ font-size:10.5px; color:var(--ink2); letter-spacing:.06em;}
+/* 今回のptで買えるようになったレリック */
+.relic.newly{ border-color:var(--gold); background:#171106; box-shadow:inset 0 0 0 1px var(--gold);}
 .stat-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:10px 0;}
 .stat-cell{ border:1px solid var(--line); border-radius:6px; background:var(--panel3); padding:8px 10px;}
 .stat-cell.sc-k{ font-size:10px; color:var(--ink3); letter-spacing:.06em;}
@@ -689,6 +701,7 @@ body{ overflow:auto;}
 <button class="tb-btn" id="btnHelp" type="button">HELP</button>
 <button class="tb-btn red" id="btnLoan" type="button" hidden>緊急融資 +$1,500</button>
 <button class="tb-btn gold" id="btnMA" type="button" disabled>M&amp;Aで売却</button>
+<button class="tb-btn gold" id="btnStartRun" type="button" hidden>🚀 新規事業を始める</button>
 </header>
 
 <div class="slop-ticker" aria-hidden="true"><span class="ticker-inner" id="slopTicker">AI SLOP 垂れ流し中： 革新的なシナジーが没入感MAXの次世代体験を実現し、バズり度128%（測定不能）を記録 —— Pitch-1「根拠はないけど売れます」 —— Forge「バグは仕様です（震え声）」 —— Gate「規約に触れる気がします（未確認）」 —— Hype「神ゲー確定！！！（発売前）」</span></div>
@@ -940,24 +953,24 @@ var LIVE_TYPES = [
    購入＝所有。装備はレリックシートで付け替え、事業開始時にその周回へ固定される。
    旧3種も装備枠の対象で、効果は「装備中かつそのレベル」でのみ参照する */
 var RELICS = [
-{ key:"disp5", slot:"gear", name:"DISPLAY 5 解禁済みで開始", max:1, costs:[3], eff:"新規事業が DISPLAY 5（LLM連携メーラー）設置済みで始まる。メールの周回が最初から回り、序盤の形が変わる"},
-{ key:"gatepass", slot:"gear", name:"Gate通過支援", max:2, costs:[2,4], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
-{ key:"income", slot:"gear", name:"収入倍率の土台", max:3, costs:[1,3,5], eff:"全売上 +25% / Lv（Lv3で ×1.75）。初動・日次売上とも。周回の稼ぎ方が変わる"},
-{ key:"careful", slot:"persona", name:"慎重派", max:1, costs:[10], eff:"提案の想定レンジ幅 ×0.7（精度が上がる）。代わりに全工程の作業時間 ×1.15"},
-{ key:"gambler", slot:"persona", name:"ギャンブラー", max:1, costs:[10], eff:"品質の振れ幅が大きくなる（想定レンジ幅 ×1.5、上振れも下振れも）。初動売上のランダム幅も拡大"},
-{ key:"sycophant", slot:"persona", name:"忖度型", max:1, costs:[6], eff:"提案が無難寄りになる（appeal +8／Gateリスク −6）。ただし考え直すたびにそのタイトル中だけ「幻覚率」が +12% ずつ上がり、幻覚率に応じて表示レンジが広がり SLOP が増える"},
-{ key:"oath", slot:"gear", name:"手書きの誓い", max:1, costs:[14], eff:"指定した1工程（手書き対象）は自動判断が一切効かず、その工程の提案を受け入れた時の品質寄与に +8 相当のボーナス。M&A売却pt +30%"},
-{ key:"thoughtlog", slot:"gear", name:"思考ログ閲覧", max:1, costs:[16], eff:"全提案にボットの「思考ログ」1行が付く。質の悪い提案では、思考ログが時々欠陥を漏らす"},
-{ key:"devil", slot:"gear", name:"反対意見AI", max:1, costs:[18], eff:"全提案にもう1つのAIの反対意見1行とその信頼度が付く。反対意見は提案の弱点を突くことが多い"},
-{ key:"rollback", slot:"gear", name:"ロールバック権", max:1, costs:[20], eff:"1タイトルに1回だけ、直前に受け入れた判断を巻き戻せる（その工程の判断前に戻り、コストと日数も戻る）"},
-{ key:"directed", slot:"gear", name:"指向性のある考え直し", max:1, costs:[22], eff:"考え直しの上限が半分（切り上げ）になる代わり、考え直す時に方向（品質／日程／安全）を選べて、新しい提案がその方向に寄る"},
-{ key:"manual", slot:"gear", name:"社内マニュアル", max:1, costs:[26], eff:"自動判断が、その工程でのプレイヤー自身の過去の手動判断の傾向（受け入れ率）を真似る。手動判断の記録が少ない工程では従来どおり"},
-{ key:"shuffle", slot:"gear", name:"工程シャッフル許可証", max:1, costs:[16], eff:"周回開始時に工程1〜4の順番をシャッフルして固定できる（レリックシートで ON/OFF と再シャッフル）。シャッフル中は提案文面に因果の逆転した SLOP が混ざり、シャッフル中に発売した作品は売上 +15%"},
-{ key:"glasses", slot:"gear", name:"真実の透視メガネ", max:1, costs:[12], eff:"全 SLOP ボックスに「本音」1行が追加され、本音は提案の実際の質と相関する。代わりに、確定報酬系（メール送信特典、出荷時のフォロワー獲得）が半減する"},
-{ key:"ghost", slot:"curse", name:"前社の亡霊", max:1, costs:[12], eff:"M&A売却pt +50%。代わりに届くメールの約25%が「前社の案件」になる。前社メールを送信まで処理すると売却時ボーナスptの種が貯まる（2通で+1pt）。破棄・保管で見逃すと「信用」−1。信用が0以下になると Gate の表示リスク +10"},
-{ key:"allnight", slot:"curse", name:"徹夜神話", max:1, costs:[10], eff:"全工程の作業時間 ×0.5、売上 +25%。代わりに考え直しが廃止され、各判断で2案（A/B）が並んでどちらか1つを選ぶ形になる。作品を発売するたび「睡眠負債」+1。負債が溜まるほど A/B の質の差が縮み、20以上で両案とも誤字だらけになる。負債は「1作品休む」で −10"},
-{ key:"trial", slot:"curse", name:"永続トライアル", max:1, costs:[8], eff:"育成・自動化の購入費がすべて90%オフ（支払いは表示価格の10%）。代わりに作品を3本発売するごとに更新通知が出て、「払う（$4,980、払うたび次回は2倍）」か「断る（最も高額な購入済み自動化が1段階巻き戻る）」かを選ぶ。選ぶまで先に進めない"},
-{ key:"fuel", slot:"curse", name:"炎上＝燃料", max:1, costs:[10], eff:"事故（審査落ち、メール事故、低品質の出荷）が起きるたび「カルト信者」+15。全売上に ×(1 + カルト信者/2000) の下駄が乗る。代わりに宣伝系の効果（promo の上昇）が ×0.8 に鈍る"}
+{ key:"disp5", slot:"gear", name:"事業引き継ぎ", max:3, costs:[15,60,150], eff:"新規事業の開始状態を引き継ぐ。Lv1： DISPLAY 5（LLM連携メーラー）設置済みで開始／Lv2： 加えて工程1〜4すべての自動判断Lv1を所持済みで開始／Lv3： 加えて DISPLAY 5 のメール自動化4つすべてを所持済みで開始（DISPLAY 6 が即購入できる状態で始まる）。序盤を飛ばして転生できる"},
+{ key:"gatepass", slot:"gear", name:"Gate通過支援", max:2, costs:[10,20], eff:"審査対策 +1Lv / Lv で開始 — 審査落ちの品質ペナルティと再提出日数が下がり、表示リスクも下がる"},
+{ key:"income", slot:"gear", name:"収入倍率の土台", max:3, costs:[8,20,40], eff:"全売上 +25% / Lv（Lv3で ×1.75）。初動・日次売上とも。周回の稼ぎ方が変わる"},
+{ key:"careful", slot:"persona", name:"慎重派", max:1, costs:[40], eff:"提案の想定レンジ幅 ×0.7（精度が上がる）。代わりに全工程の作業時間 ×1.15"},
+{ key:"gambler", slot:"persona", name:"ギャンブラー", max:1, costs:[40], eff:"品質の振れ幅が大きくなる（想定レンジ幅 ×1.5、上振れも下振れも）。初動売上のランダム幅も拡大"},
+{ key:"sycophant", slot:"persona", name:"忖度型", max:1, costs:[25], eff:"提案が無難寄りになる（appeal +8／Gateリスク −6）。ただし考え直すたびにそのタイトル中だけ「幻覚率」が +12% ずつ上がり、幻覚率に応じて表示レンジが広がり SLOP が増える"},
+{ key:"oath", slot:"gear", name:"手書きの誓い", max:1, costs:[70], eff:"指定した1工程（手書き対象）は自動判断が一切効かず、その工程の提案を受け入れた時の品質寄与に +8 相当のボーナス。M&A売却pt +30%"},
+{ key:"thoughtlog", slot:"gear", name:"思考ログ閲覧", max:1, costs:[80], eff:"全提案にボットの「思考ログ」1行が付く。質の悪い提案では、思考ログが時々欠陥を漏らす"},
+{ key:"devil", slot:"gear", name:"反対意見AI", max:1, costs:[90], eff:"全提案にもう1つのAIの反対意見1行とその信頼度が付く。反対意見は提案の弱点を突くことが多い"},
+{ key:"rollback", slot:"gear", name:"ロールバック権", max:1, costs:[100], eff:"1タイトルに1回だけ、直前に受け入れた判断を巻き戻せる（その工程の判断前に戻り、コストと日数も戻る）"},
+{ key:"directed", slot:"gear", name:"指向性のある考え直し", max:1, costs:[110], eff:"考え直しの上限が半分（切り上げ）になる代わり、考え直す時に方向（品質／日程／安全）を選べて、新しい提案がその方向に寄る"},
+{ key:"manual", slot:"gear", name:"社内マニュアル", max:1, costs:[130], eff:"自動判断が、その工程でのプレイヤー自身の過去の手動判断の傾向（受け入れ率）を真似る。手動判断の記録が少ない工程では従来どおり"},
+{ key:"shuffle", slot:"gear", name:"工程シャッフル許可証", max:1, costs:[80], eff:"周回開始時に工程1〜4の順番をシャッフルして固定できる（レリックシートで ON/OFF と再シャッフル）。シャッフル中は提案文面に因果の逆転した SLOP が混ざり、シャッフル中に発売した作品は売上 +15%"},
+{ key:"glasses", slot:"gear", name:"真実の透視メガネ", max:1, costs:[60], eff:"全 SLOP ボックスに「本音」1行が追加され、本音は提案の実際の質と相関する。代わりに、確定報酬系（メール送信特典、出荷時のフォロワー獲得）が半減する"},
+{ key:"ghost", slot:"curse", name:"前社の亡霊", max:1, costs:[50], eff:"M&A売却pt +50%。代わりに届くメールの約25%が「前社の案件」になる。前社メールを送信まで処理すると売却時ボーナスptの種が貯まる（2通で+1pt）。破棄・保管で見逃すと「信用」−1。信用が0以下になると Gate の表示リスク +10"},
+{ key:"allnight", slot:"curse", name:"徹夜神話", max:1, costs:[40], eff:"全工程の作業時間 ×0.5、売上 +25%。代わりに考え直しが廃止され、各判断で2案（A/B）が並んでどちらか1つを選ぶ形になる。作品を発売するたび「睡眠負債」+1。負債が溜まるほど A/B の質の差が縮み、20以上で両案とも誤字だらけになる。負債は「1作品休む」で −10"},
+{ key:"trial", slot:"curse", name:"永続トライアル", max:1, costs:[30], eff:"育成・自動化の購入費がすべて90%オフ（支払いは表示価格の10%）。代わりに作品を3本発売するごとに更新通知が出て、「払う（$4,980、払うたび次回は2倍）」か「断る（最も高額な購入済み自動化が1段階巻き戻る）」かを選ぶ。選ぶまで先に進めない"},
+{ key:"fuel", slot:"curse", name:"炎上＝燃料", max:1, costs:[40], eff:"事故（審査落ち、メール事故、低品質の出荷）が起きるたび「カルト信者」+15。全売上に ×(1 + カルト信者/2000) の下駄が乗る。代わりに宣伝系の効果（promo の上昇）が ×0.8 に鈍る"}
 ];
 function relicDef(key){ for (var i=0;i<RELICS.length;i++) if (RELICS[i].key === key) return RELICS[i]; return null; }
 /* 同時装備不可のペア（理由つきで止める） */
@@ -966,7 +979,7 @@ var RELIC_EXCLUDES = [
 ["devil","sycophant","反対意見AIと忖度型は同時装備できない — 反対意見まで忖度してしまう"],
 ["directed","allnight","指向性のある考え直しと徹夜神話は同時装備できない — 徹夜神話では考え直し自体が廃止される"]
 ];
-var GEAR_SLOT_COSTS = [30, 75]; /* 3枠目・4枠目の拡張価格（pt） */
+var GEAR_SLOT_COSTS = [150, 400]; /* 3枠目・4枠目の拡張価格（pt） */
 
 /* ================= state ================= */
 var META = { pt:0, totalPt:0, relics:{ disp5:0, gatepass:0, income:0}, runs:0,
@@ -1090,8 +1103,16 @@ if (eq("shuffle") && META.shuffleOn && Array.isArray(META.shuffleOrder) && META.
   S.stageOrder = META.shuffleOrder.slice();
   S.shuffled = S.stageOrder.join(",") !== "0,1,2,3";
 }
-/* レリック「DISPLAY 5 解禁済みで開始」（装備中のみ）： 周回の形が変わる */
-if (eqLv("disp5") >= 1) S.mailOwned = true;
+/* レリック「事業引き継ぎ」（旧 disp5・装備中のみ）： 開始状態を引き継ぎ、序盤を飛ばす */
+var inheritLv = eqLv("disp5");
+if (inheritLv >= 1) S.mailOwned = true;
+if (inheritLv >= 2){
+  for (var ii2=0; ii2<4; ii2++){
+    if (eq("oath") && S.oathStage === ii2) continue; /* 手書きの誓いが優先： 対象工程には自動判断を与えない */
+    if (S.stages[ii2].auto < 1) S.stages[ii2].auto = 1;
+  }
+}
+if (inheritLv >= 3) S.mailAuto = [1,1,1,1];
 S.nextProductAt = performance.now() + 700;
 }
 function stagePos(i){ return S.stageOrder.indexOf(i); }
@@ -2977,7 +2998,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       var sheetKind = null;
       var mailExpanded = false; /* DISPLAY 5： 小さい状態は要約のみ、拡大時のみフル表示 */
       function openSheet(html){ $("sheet").innerHTML = html; $("sheetWrap").hidden = false; }
-      function closeSheet(){ $("sheetWrap").hidden = true; sheetKind = null; lastBuy = null; renderAll(); if (pendingFlash){ var pf = pendingFlash; pendingFlash = null; setTimeout(function(){ flashDisplay(pf.kind, pf.idx, pf.text); }, 40); } }
+      function closeSheet(){ if (maBetween) return; /* 事業の合間はシートを閉じられない（開始ボタンかトップバーから進む） */ $("sheetWrap").hidden = true; sheetKind = null; lastBuy = null; renderAll(); if (pendingFlash){ var pf = pendingFlash; pendingFlash = null; setTimeout(function(){ flashDisplay(pf.kind, pf.idx, pf.text); }, 40); } }
       function upRow(name, eff, cur, btnLabel, btnPrice, can, owned, next, opts){
         opts = opts || {};
         var badges = (opts.jam ? '<span class="badge jam">今の詰まり</span>' : "") + (opts.reco ? '<span class="badge reco">おすすめ</span>' : "");
@@ -3251,13 +3272,29 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       /* ---- M&A ---- */
       function maPoints(){
-        var base = Math.max(0, Math.floor(S.lifetimeEarned/600) + S.shipped*2 + Math.floor(S.followers/40));
+        /* 対数カーブ（2026-12-02）： 売上が10倍になってもptは少ししか増えない。
+           旧式（売上/600の直線）だと巨大ループ1周で数千pt出てカタログが即死した */
+        var base = Math.round(26 * Math.log10(S.lifetimeEarned/1000 + 1) + S.shipped * 0.5 + S.followers/200);
         var bonus = 1;
         if (eq("oath")) bonus += 0.3 * masteryMult("oath"); /* 手書きの誓い： 売却pt +30% */
         if (eq("ghost")) bonus += 0.5 * masteryMult("ghost"); /* 前社の亡霊： 売却pt +50% */
         return Math.round(base * bonus) + (eq("ghost") ? Math.floor((S.ghostSeeds || 0) / 2) : 0); /* 前社メールの種： 2個で+1pt */
       }
       var maArmed = false;
+      /* 事業の合間（売却済み・新規事業はまだ始めていない状態）。
+         { gained:今回の獲得pt, newly:[今回のptで買えるようになったレリックkey], slotNewly:枠拡張が新たに買えるようになったか }
+         合間の間は tick が止まり、シートは閉じられない。「新規事業を始める」を押した時だけ resetRun する */
+      var maBetween = null;
+      function startNewRun(){
+        if (!maBetween) return;
+        maBetween = null;
+        closeSheet();
+        resetRun();
+        logLines = [];
+        log("新規事業、開始。装備したレリックが効いている。", "gold");
+        toast("新規事業スタート", "good");
+        renderAll();
+      }
       function shuffledOrder(){
         var a = [0,1,2,3];
         for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
@@ -3299,12 +3336,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var lv = META.relics[r.key] || 0;
         var owned = lv >= 1, maxed = lv >= r.max;
         var cost = maxed ? null : r.costs[lv];
+        var isNewly = !!(maBetween && !maxed && cost != null && maBetween.newly.indexOf(r.key) >= 0 && META.pt >= cost); /* 今回の売却ptで買えるようになったもの */
         var equippedNext = META.equip.persona === r.key || META.equip.curse === r.key || META.equip.gear.indexOf(r.key) >= 0;
         var equippedNow = S && S.loadout && loadoutKeys(S.loadout).indexOf(r.key) >= 0;
         var rank = masteryRank(r.key);
         var rankTxt = owned ? "熟練度： 装備 " + masteryCount(r.key) + " 回" + (rank >= 2 ? " ・ ランク " + ["","I","II","III"][rank] + "（数値効果 +" + (rank >= 3 ? "100" : "50") + "%）" : " ・ ランク I") : "未所持";
         var slotLabel = r.slot === "persona" ? "人格枠" : r.slot === "curse" ? "呪物枠" : "装備枠";
-        var html = '<div class="relic' + (equippedNow ? " equipped" : "") + '"><div class="rl-name"><span class="rl-slot ' + r.slot + '">' + slotLabel + "</span>" + esc(r.name) + "</div>"
+        var html = '<div class="relic' + (equippedNow ? " equipped" : "") + (isNewly ? " newly" : "") + '"><div class="rl-name"><span class="rl-slot ' + r.slot + '">' + slotLabel + "</span>" + esc(r.name) + (isNewly ? '<span class="badge reco">今回のptで買えるようになった</span>' : "") + "</div>"
           + (r.max > 1 ? '<div class="rl-pips">' + "●".repeat(lv) + "○".repeat(r.max - lv) + " Lv" + lv + "</div>" : "")
           + '<div class="rl-eff">' + esc(r.eff) + "</div>"
           + '<div class="rl-rank">' + (equippedNow ? "▶ この事業で効いている ／ " : equippedNext ? "次の事業の装備に入っている ／ " : "") + rankTxt + "</div>"
@@ -3319,24 +3357,36 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function openMA(){
         sheetKind = "ma"; maArmed = false;
-        var pt = maPoints();
+        var between = !!maBetween;
+        var pt = between ? 0 : maPoints();
         var avgInc = avgIncomePerGame(), nxtP = nextPurchasePrice();
         var ratioTxt = (avgInc > 0 && nxtP > 0) ? "1本あたり収入 " + money(avgInc) + " ／ 次の購入 " + money(nxtP) + "（約" + (nxtP/avgInc).toFixed(1) + "本分）" + (nxtP > avgInc*8 ? " — <b>8倍超： ここが転生の提示地点</b>" : "") : "最初の1本を出荷すると、売却額と「次の購入まで何本か」がここに出る";
         var nextRelic = RELICS.filter(function(r){ return (META.relics[r.key]||0) < r.max; })[0];
-        var h = "<h2>🏢 M&amp;A — 事業を売却して、新規事業を始める</h2>"
-          + '<div class="sh-sub">会社を売り払い、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大4／呪物枠1）。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
+        var h;
+        if (between){
+          h = "<h2>🏢 事業の合間 — 買い物をしてから、新規事業を始める</h2>"
+            + '<div class="ma-between">売却は成立し、事業は終わった。新規事業はまだ始まっていない — いまが買い物の時間。<div class="mb-row">'
+            + '<span><span class="mb-k">今回の売却で獲得</span><br><span class="mb-gain">+' + maBetween.gained + ' pt</span></span>'
+            + '<span><span class="mb-k">所持pt（このptで下のレリックが買える）</span><br><span class="mb-pt">' + META.pt + ' pt</span></span></div>'
+            + ((maBetween.newly.length || maBetween.slotNewly) ? '<br>金枠のものは<b>今回のptで買えるようになった</b>もの。買って装備すれば、そのまま次の事業に効く。' : '<br>今回のptで新しく買えるようになったものはない。購入・装備を整えてから始めよう。')
+            + "</div>"
+            + '<div class="sh-sub">レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大4／呪物枠1）。装備は下の「新規事業を始める」を押した瞬間に固定される。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。</div>';
+        } else {
+          h = "<h2>🏢 M&amp;A — 事業を売却して、新規事業を始める</h2>"
+          + '<div class="sh-sub">会社を売り払うと「事業の合間」に入り、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大4／呪物枠1）。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
           + '<div class="stat-grid">'
           + '<div class="stat-cell"><div class="sc-k">累計売上</div><div class="sc-v">' + money(S.lifetimeEarned) + "</div></div>"
           + '<div class="stat-cell"><div class="sc-k">出荷したゲーム</div><div class="sc-v">' + S.shipped + " 本</div></div>"
           + '<div class="stat-cell"><div class="sc-k">フォロワー</div><div class="sc-v">' + S.followers.toLocaleString("en-US") + "</div></div>"
           + '<div class="stat-cell"><div class="sc-k">画面使用率</div><div class="sc-v">' + screenUsed() + " / 4</div></div></div>"
-          + '<div class="sh-sub">このランで得られる買収pt： <b style="color:var(--gold);font-size:16px">' + pt + " pt</b> ／ 所持 " + META.pt + " pt</div>"
-          + '<div class="sh-sec">レリックシート — 購入＝所有／装備は「次の事業から」効く</div>'
-          + '<div class="slot-note">この事業で効いている装備： <b>' + (loadoutKeys(S.loadout).map(function(k){ var d = relicDef(k); return d ? esc(d.name) : k; }).join("／") || "なし") + '</b><br>装備内容は事業開始時にその周回へ固定される。ここで付け替えても、今の事業の効果は変わらない。</div>'
+          + '<div class="sh-sub">このランで得られる買収pt： <b style="color:var(--gold);font-size:16px">' + pt + " pt</b> ／ 所持 " + META.pt + " pt</div>";
+        }
+        h += '<div class="sh-sec">レリックシート — 購入＝所有／装備は「次の事業から」効く</div>'
+          + '<div class="slot-note">' + (between ? "終わった事業で効いていた装備" : "この事業で効いている装備") + '： <b>' + (loadoutKeys(S.loadout).map(function(k){ var d = relicDef(k); return d ? esc(d.name) : k; }).join("／") || "なし") + '</b><br>' + (between ? "ここで付け替えた装備は、「新規事業を始める」を押した時に次の事業へ固定される。" : "装備内容は事業開始時にその周回へ固定される。ここで付け替えても、今の事業の効果は変わらない。") + '</div>'
           + '<div class="sh-sec">人格枠（1つだけ装備可）</div><div class="relic-grid">'
           + RELICS.filter(function(r){ return r.slot === "persona"; }).map(relicCardHtml).join("")
           + '</div><div class="sh-sec">装備枠（' + META.equip.gear.length + " / " + gearSlotsMax() + " 枠）"
-          + (META.gearExt < 2 ? ' <button type="button" class="mini-btn gold" data-gearext>枠を拡張する（' + (META.gearExt + 3) + "枠目）— " + GEAR_SLOT_COSTS[META.gearExt] + " pt</button>" : " — 最大まで拡張済み")
+          + (META.gearExt < 2 ? ' <button type="button" class="mini-btn gold" data-gearext>枠を拡張する（' + (META.gearExt + 3) + "枠目）— " + GEAR_SLOT_COSTS[META.gearExt] + " pt</button>" + (between && maBetween.slotNewly ? ' <span class="badge reco">今回のptで買えるようになった</span>' : "") : " — 最大まで拡張済み")
           + '</div><div class="relic-grid">'
           + RELICS.filter(function(r){ return r.slot === "gear"; }).map(relicCardHtml).join("")
           + "</div>";
@@ -3353,9 +3403,14 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         h += '<div class="sh-sec">呪物枠（1つだけ装備可）' + (curseUnlocked() ? "" : " — 転生を2回完了した後の3周目から解放（現在 " + (META.runs || 0) + " 回完了）") + '</div><div class="relic-grid">'
           + RELICS.filter(function(r){ return r.slot === "curse"; }).map(relicCardHtml).join("")
-          + "</div>"
-          + '<button type="button" class="ma-big" id="maExec">M&amp;Aを実行して新規事業を始める<small>このランで ' + pt + " pt を獲得（まずレリック購入に使ってもよい）</small></button>"
-          + '<button type="button" class="sh-close" data-close>やめておく（この事業を続ける）</button>';
+          + "</div>";
+        if (between){
+          h += '<button type="button" class="ma-big start" id="maStart">🚀 新規事業を始める<small>いま装備しているレリックで開始する（装備はこの瞬間に固定される）</small></button>'
+            + '<button type="button" class="sh-close" data-close disabled>事業の合間のあいだは閉じられない — 先に「新規事業を始める」を押すこと</button>';
+        } else {
+          h += '<button type="button" class="ma-big" id="maExec">事業を売却する<small>このランで ' + pt + ' pt を獲得し、シートは「事業の合間」に切り替わる（新規事業はまだ始まらない）</small></button>'
+            + '<button type="button" class="sh-close" data-close>やめておく（この事業を続ける）</button>';
+        }
         openSheet(h);
         var rb = $("sheet").querySelectorAll("[data-buyrelic]");
         for (var k=0;k<rb.length;k++) rb[k].addEventListener("click", function(){
@@ -3389,22 +3444,34 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         });
         var sfr = $("sheet").querySelector("[data-shuffle-reroll]");
         if (sfr) sfr.addEventListener("click", function(){ META.shuffleOrder = shuffledOrder(); META.shuffleOn = true; openMA(); });
-        $("maExec").addEventListener("click", function(){
+        var mx = $("maExec");
+        if (mx) mx.addEventListener("click", function(){
           if (!maArmed){
             maArmed = true;
             this.classList.add("armed");
-            this.innerHTML = "本当に売却する？ — もう一度押すと確定<small>今の事業（ゲーム・メール・自動化）はすべて手放す</small>";
+            this.innerHTML = "本当に売却する？ — もう一度押すと確定<small>今の事業（ゲーム・メール・自動化）はすべて手放す。ただし新規事業はまだ始まらず、得たptで買い物ができる</small>";
             return;
           }
+          /* ①売却： pt付与と事業の終了だけ。新規事業は始めず、シートは「事業の合間」に切り替わる */
           var gained = maPoints();
+          var ptBefore = META.pt;
           META.pt += gained; META.totalPt += gained; META.runs++;
-          closeSheet();
-          resetRun();
-          logLines = [];
-          log("M&A成立。買収pt +" + gained + "（所持 " + META.pt + " pt）。新規事業、開始。レリックが効いている。", "gold");
-          toast("新規事業スタート — 買収pt +" + gained, "good");
-          renderAll();
+          var newly = [];
+          RELICS.forEach(function(r){
+            var lv2 = META.relics[r.key] || 0;
+            if (lv2 < r.max && ptBefore < r.costs[lv2] && META.pt >= r.costs[lv2]) newly.push(r.key);
+          });
+          maBetween = { gained: gained, newly: newly,
+            slotNewly: META.gearExt < 2 && ptBefore < GEAR_SLOT_COSTS[META.gearExt] && META.pt >= GEAR_SLOT_COSTS[META.gearExt] };
+          S.over = true; /* 事業は終了した。合間の間は tick も止める */
+          log("M&A成立。買収pt +" + gained + "（所持 " + META.pt + " pt）。事業は終了した — 得たptでレリックを買ってから、新規事業を始めよう。", "gold");
+          toast("売却成立 — 買収pt +" + gained + "。買い物をしてから新規事業を始める", "good");
+          beep(700, 1100, 0.15, "square");
+          openMA();
+          renderTop();
         });
+        var ms = $("maStart");
+        if (ms) ms.addEventListener("click", startNewRun);
         bindClose();
       }
       function openHelp(){
@@ -3414,7 +3481,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + "<b>考え直しは有限。</b> 1制作ごとに考え直せる回数には上限があり、尽きると同じ提案しか返ってこない。上限はアップグレードで増やせる。考え直すたびに金と時間もかかる — どこで見切るかが判断。<br>"
           + "<b>LLMを育てる。</b> ボットのアイコンをタップするとアップグレード： グラボ換装（ローカルモデル↑）、クラウド月額プラン（上限↑）、プロンプト講座、考え直し上限、自動判断。良いLLMは考え直しが少なくて済む提案を出す。アップグレード画面は目的別（質を上げる／判断を楽にする／自動化する）に分かれ、各行に買う前後の数値、今の詰まり、おすすめが出る。効果は小さな加算ではなく段で効く — 買った瞬間に tok/s やレンジ幅が変わり、効いた先のディスプレイが光る。特に<b>初めての質の強化には初回ボーナス</b>が付く（作業速度と tok/s が段で跳ね上がる。+数%の誤差級は置いていない）。買うほどボットの<b>段位</b>（素体機→改修機→強化機→精鋭機→旗艦機）が上がって顔つきが変わり、買った物が画面に残り続ける。買えない行には赤字で「あと $X で買える」が出るので、近いご褒美が常に1つ見える状態を保てる。価格は序盤ほど安く、段階が上がるほど重くなる設計。<b>自動判断だけは遠くに置いてある</b> — 数本売って稼ぐ力を付けてから、1工程ずつ届くのが目安。<br>"
           + "<b>画面を広げる。</b> 机は最初1/4しか使っていない。全工程の自動判断Lv1 → <b>DISPLAY 5（メール）</b>、その自動化4つ → <b>DISPLAY 6（市場調査）</b>、その自動化4つ → <b>DISPLAY 7（運営）</b>で 4/4。メールは 振り分け→要約→下書き→送信承認 の4判断で、届く頻度は控えめ。要約の取り違えは下書きまで伝播する。<br>"
-          + "<b>ゴールと転生。</b> 4/4に届いたら（届かなくても）<b>M&Aで事業を売却</b>でき、買収ptでレリックを買って全然違う遊び方の新規事業を始められる。売却額とレリック獲得数はトップバーに常時表示され、次の購入価格が1本の収入の8倍を超えると転生が提示される。レリックは周回の形を変える3種だけ（DISPLAY 5解禁済みで開始／Gate通過支援／収入倍率）。価格改定など、最後まで自動化できない仕事も残る。<br>"
+          + "<b>ゴールと転生。</b> 4/4に届いたら（届かなくても）<b>M&Aで事業を売却</b>できる。売却するとまず「事業の合間」に入り、得た買収ptでレリックを買って装備してから「新規事業を始める」を押す — 売却した周のptがそのまま次の事業の装備に使える。売却額とレリック獲得数はトップバーに常時表示され、次の購入価格が1本の収入の8倍を超えると転生が提示される。価格改定など、最後まで自動化できない仕事も残る。<br>"
           + "<b>新しい軸。</b> Gateには専用軸<b>審査対策</b>（落ちた時の品質ペナルティ -4→-2→0、再提出も短縮。リスク表示は実確率で、考え直すと目に見えて動く）。Hypeの画面には<b>販売単価</b>と<b>フォロワー変換率</b>（収入側の軸）、各工程には<b>検証LLM</b>（想定レンジの信頼性↑）。自動判断Lv2は一律基準ではなく<b>実績ベースの採用基準</b>で締める。DISPLAY 6の調査成果には<b>売上倍率</b>が明示される。<br>"
           + "<b>メールはメリットで回す。</b> 送信完了には確実な特典（フォロワー増＋評判＝全売上に効く）が付き、見送りは罰ではなく「見逃した特典」として見えるだけ。要約には<b>原文との一致度</b>が数値で出る。自動化済みの工程は高速の要約ログ表示になり、待つのは自分の判断がある工程だけ。<br>"
           + "<b>レリックは装備制。</b> M&A画面のレリックシートで「購入＝所有」し、人格枠1／装備枠（初期2、拡張で最大4）／呪物枠1（3周目から）に装備したものだけが<b>次の事業から</b>効く。事業中は付け替えても効果は変わらない。同じレリックを3回・8回装備すると熟練度ランクII／IIIに上がり、数値効果が+50%／+100%になる。同時装備できない組み合わせもある（理由はシートに出る）。<br>"
@@ -3440,10 +3507,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         for (var k=0;k<4;k++) meter[k].className = k < screenUsed() ? "on" : "";
         $("btnMA").disabled = !(S.shipped >= 1);
         $("btnMA").textContent = S.goalReached ? "M&Aで売却（ゴール到達）" : "M&Aで売却";
+        /* 事業の合間： シートが閉じていても新規事業を始められるようトップバーにも開始ボタンを出す */
+        var startBtn = $("btnStartRun");
+        if (startBtn) startBtn.hidden = !maBetween;
         /* 転生の置き場所（調整1）： 売却額とレリック獲得数を常時表示 */
         var maValEl = $("tbMAVal"), maPtEl = $("tbMAPt");
         if (maValEl) maValEl.textContent = money(S.lifetimeEarned);
-        if (maPtEl) maPtEl.textContent = "+" + maPoints() + " pt";
+        if (maPtEl) maPtEl.textContent = maBetween ? "売却済み（事業の合間）" : "+" + maPoints() + " pt";
         /* 現在効いている装備をトップバーで分かるようにする */
         var loEl = $("tbLoadoutVal");
         if (loEl){
@@ -3598,6 +3668,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       $("btnLoan").addEventListener("click", takeLoan);
       $("btnHelp").addEventListener("click", openHelp);
       $("btnMA").addEventListener("click", function(){ if (S.shipped >= 1) openMA(); });
+      $("btnStartRun").addEventListener("click", startNewRun);
       $("sheetWrap").addEventListener("click", function(e){ if (e.target === this) closeSheet(); });
       $("receiptWrap").addEventListener("click", function(e){ if (e.target === this || e.target.id === "rcClose") hideReceipt(); });
 
@@ -3605,7 +3676,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       var lastDay = performance.now();
       function tick(){
         var now = performance.now();
-        if (!S || S.over) return;
+        if (!S || S.over || maBetween) return; /* 事業の合間はゲーム本体を進めない */
         /* product start */
         if (!S.product && S.nextProductAt && now >= S.nextProductAt){ S.nextProductAt = 0; startProduct(); }
         /* stage work / auto */
