@@ -1354,7 +1354,24 @@ function d6SalesMult(convince){
   var cv = clamp(Math.round(convince || 0), 0, 100);
   return { mult: Math.round((1.05 + cv * 0.006) * 100) / 100, games: cv >= 40 ? 3 : 1, convince: cv };
 }
-function totalSalesMult(){ return relicIncomeMult() * salesBuffMult() * (1 + (S?S.rep||0:0)*0.02) * (eq("allnight") ? 1 + 0.25 * masteryMult("allnight") : 1) * cultMult() * (eq("timedebt") ? 1.5 : 1); } /* 評判は売上に効く／徹夜神話 +25%／炎上＝燃料の下駄／時間の借金 +50% */
+/* ===== コミュニティ換算（Echo調整・2026-12-04）： コミュ温度／話題性／離脱率をお金に換算し、実計算に接続する =====
+   換算式（控えめに： 温度と離脱率はそれぞれ最大±10%、話題性は初動のみ）：
+   - コミュ温度： 全売上 (温度-50)×0.2% … 温度50で±0%、62で+2.4%、100で+10%、0で-10%
+   - 離脱率： 全売上 -離脱率×0.1% … 離脱率40%で-4.0%、100%で-10%
+   - 話題性： 次作の初動のみ 話題性×0.5% … 話題性30で+15%、100で+50%（日次売上には掛けない） */
+function fmtPct(v){ var r = Math.round(v*10)/10; return (r>0?"+":r<0?"":"±") + r.toFixed(1) + "%"; }
+function tempSalesPct(){ if(!S||!S.liveState) return 0; return Math.round((S.liveState.temp-50)*0.2*10)/10; }
+function churnSalesPct(){ if(!S||!S.liveState) return 0; return Math.round(-S.liveState.churn*0.1*10)/10; }
+function buzzBurstPct(){ if(!S||!S.liveState) return 0; return Math.round(S.liveState.buzz*0.5*10)/10; }
+function tempMult(){ return 1 + tempSalesPct()/100; }
+function churnMult(){ return 1 + churnSalesPct()/100; }
+function buzzMult(){ return 1 + buzzBurstPct()/100; }
+function commMult(){ return tempMult() * churnMult(); } /* 継続売上（初動＋日次）に掛かるコミュニティ倍率 */
+function commConvText(){ if(!S||!S.liveState) return ""; var ls=S.liveState; return "コミュ温度 " + Math.round(ls.temp) + " → 全売上 " + fmtPct(tempSalesPct()) + "（換算： (温度−50)×0.2%）／ 話題性 " + Math.round(ls.buzz) + " → 次作の初動 " + fmtPct(buzzBurstPct()) + "（換算： 話題性×0.5%、初動のみ）／ 離脱率 " + Math.round(ls.churn) + "% → 全売上 " + fmtPct(churnSalesPct()) + "（換算： −離脱率×0.1%）／ 合計の継続倍率 ×" + commMult().toFixed(3); }
+function commConvHtml(){ return '<div class="intel" style="margin-top:6px">売上への換算（実計算に接続）：<br>' + commConvText() + '</div>'; }
+/* Echoのフォロワー獲得は現在のフォロワー数に比例させる（下限つき）。固定の小さい数にしない */
+function echoFanGain(pct, minGain){ var f = S ? S.followers : 0; return Math.max(minGain, Math.round(f * pct)); }
+function totalSalesMult(){ return relicIncomeMult() * salesBuffMult() * (1 + (S?S.rep||0:0)*0.02) * (eq("allnight") ? 1 + 0.25 * masteryMult("allnight") : 1) * cultMult() * (eq("timedebt") ? 1.5 : 1) * commMult(); } /* 評判は売上に効く／徹夜神話 +25%／炎上＝燃料の下駄／時間の借金 +50%／コミュ温度・離脱率の換算倍率 */
 function gatePenalty(){ return Math.max(0, Math.round(4 - effGateLv()*2)); } /* 審査対策で -4 → -2 → 0 */
 function gateResubmitDays(){ return Math.max(0, Math.round(2 - effGateLv())); } /* 審査対策で再提出も短縮 */
 function avgIncomePerGame(){ return S && S.shipped > 0 ? S.lifetimeEarned / S.shipped : 0; }
@@ -2117,7 +2134,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
            目安は「各時代で次の購入まで2〜3本」— 倍率が積み上がると到達本数が目に見えて減る */
         var usedSalesBuff = S.buffs.salesGames > 0;
         var burstRand = eq("gambler") ? rand(0.65, 1.35) : rand(0.9, 1.1); /* ギャンブラー： 初動のランダム幅も拡大 */
-        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500 * convMult()) * (trend ? 1.35 : 1) * (badTrend ? 0.8 : 1) * wmult * 2.4 * burstRand * (S.mailBuffs.promoBoost ? 1.15 : 1) * priceMult() * totalSalesMult() * (P.shuf ? 1 + 0.15 * masteryMult("shuffle") : 1)));
+        var burst = Math.max(0, Math.round(qAct * 0.8 * P.promoMult * (1 + S.followers/500 * convMult()) * (trend ? 1.35 : 1) * (badTrend ? 0.8 : 1) * wmult * 2.4 * burstRand * (S.mailBuffs.promoBoost ? 1.15 : 1) * priceMult() * totalSalesMult() * buzzMult() * (P.shuf ? 1 + 0.15 * masteryMult("shuffle") : 1))); /* 話題性の換算（話題性×0.5%）は初動にだけ掛ける */
         /* D10ミスマッチの伝播（項目5）： 返金率が初動を削る（上限30%）。返金率は作品ごとに少しずつ収まる */
         if (S.s2 && S.s2.refundRate > 0){ burst = Math.round(burst * (1 - Math.min(30, S.s2.refundRate) / 100)); S.s2.refundRate = Math.max(0, S.s2.refundRate - 2); }
         if (usedSalesBuff) S.buffs.salesGames--;
@@ -3132,8 +3149,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var t = LIVE_TYPES[S.liveTypeIdx % 4];
         var props = {
           "アップデート": { title:"『" + g.title + "』に小型アップデート", desc:"バグ修正と小コンテンツ追加。販売の息が長くなる。", cost:80, conf:74, effText:"販売期間 +4日 ／ その作品の訴求 ×1.10", apply:function(){ g.daysLeft += 4; promoUp(g, 1.1); S.liveState.buzz = clamp(S.liveState.buzz + 4, 0, 100); } },
-          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, conf:66, effText:"その作品の訴求 ×1.15 ／ フォロワー +25", apply:function(){ promoUp(g, 1.15); S.followers += 25; S.liveState.buzz = clamp(S.liveState.buzz + 8, 0, 100); S.liveState.temp = clamp(S.liveState.temp + 2, 0, 100); } },
-          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, conf:58, effText:"フォロワー +12 ／ その作品の訴求 ×1.05", apply:function(){ S.followers += 12; promoUp(g, 1.05); S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 2, 0, 100); } },
+          "イベント開催": { title:"『" + g.title + "』で期間イベント", desc:"週末イベントで古参が戻ってくる。フォロワーも増える。", cost:120, conf:66, effText:"その作品の訴求 ×1.15 ／ フォロワー +" + echoFanGain(0.03, 20) + "（現在フォロワーの 3.0%）", apply:function(){ promoUp(g, 1.15); S.followers += echoFanGain(0.03, 20); S.liveState.buzz = clamp(S.liveState.buzz + 8, 0, 100); S.liveState.temp = clamp(S.liveState.temp + 2, 0, 100); } },
+          "コミュニティ対応": { title:"『" + g.title + "』の要望ポストに公式回答", desc:"一番声の大きい要望に丁寧に答える。金はかからないが判断が要る。", cost:0, conf:58, effText:"フォロワー +" + echoFanGain(0.02, 10) + "（現在フォロワーの 2.0%）／ その作品の訴求 ×1.05", apply:function(){ S.followers += echoFanGain(0.02, 10); promoUp(g, 1.05); S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 2, 0, 100); } },
           "価格改定": { title:"『" + g.title + "』の価格改定", desc:"値下げで本数は伸びるが販売期間は縮む。値上げは単価が上がるが訴求は落ちる。ここは自動化できない — 最後まで人間の判断。", cost:0, conf:null, effText:"3択： 小幅値下げ −10%／大幅値下げ −30%／値上げ +15%", apply:null }
         };
         var p = props[t.name]; p.type = t.name; p.gameTitle = g.title;
@@ -3251,10 +3268,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var ls = S.liveState;
         var statsHtml = '<div class="live-stats">'
           + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（期ごとに回復）</span>"
-          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b></span>"
+          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b> → 全売上 <b>" + fmtPct(tempSalesPct()) + "</b></span>"
           + '<span class="live-stat">バグ残債 <b>' + bugDebtTotal() + "</b></span>"
-          + '<span class="live-stat">話題性 <b>' + Math.round(ls.buzz) + "</b></span>"
-          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b></span></div>";
+          + '<span class="live-stat">話題性 <b>' + Math.round(ls.buzz) + "</b> → 次作の初動 <b>" + fmtPct(buzzBurstPct()) + "</b></span>"
+          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b> → 全売上 <b>" + fmtPct(churnSalesPct()) + "</b></span></div>"
+          + commConvHtml();
         var maintHtml = "";
         if (S.liveMaint && S.liveAuto.some(function(x){ return x; })){
           var md2 = S.liveMaint;
@@ -3439,6 +3457,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + '<div class="pc-lines">' + esc(p.desc) + "</div>"
           + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + '</b></span><span class="stake">効果 <b>' + esc(p.effText || "") + '</b></span><span class="stake">人日 <b>' + S.liveManDays + "</b>（共有）</span></div>"
           + (p.intel ? '<div class="intel" style="margin-top:6px">' + p.intel + "</div>" : "")
+          + (p.kind === "comm" ? commConvHtml() : "")
           + "</div>";
       }
       function bizDecideRow(kind, p){
@@ -3446,51 +3465,70 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           + '<button type="button" class="btn-rej" data-decide="' + kind + ':0:-1"' + (p.rethinkLeft <= 0 ? " disabled" : "") + '>← 考え直させる<small>' + (p.rethinkLeft > 0 ? "残り" + p.rethinkLeft + "回" : "差し戻し上限") + "</small></button>"
           + '<button type="button" class="btn-acc" data-decide="' + kind + ':0:1">受け入れる →<small>' + esc(p.type) + "を実施（人日 1）</small></button></div>";
       }
-      /* ---- コミュニティ運営（Echo）： 持続状態は旧作運営のコミュ温度と連動 ---- */
+      /* ---- コミュニティ運営（Echo）： 持続状態は旧作運営のコミュ温度と連動 ----
+         調整（2026-12-04）： フォロワー獲得は現在フォロワー数の割合（下限つき）で決める。
+         温度・話題性・離脱率の増減も後半でも読める大きさにそろえ、売上換算の前後を effText に出す */
+      function commPreview(tempD, buzzD, churnD){
+        var ls = S.liveState;
+        var t0 = tempSalesPct(), t1 = Math.round((clamp(ls.temp + (tempD||0), 0, 100) - 50) * 0.2 * 10) / 10;
+        var b0 = buzzBurstPct(), b1 = Math.round(clamp(ls.buzz + (buzzD||0), 0, 100) * 0.5 * 10) / 10;
+        var c0 = churnSalesPct(), c1 = Math.round(-clamp(ls.churn + (churnD||0), 0, 100) * 0.1 * 10) / 10;
+        var parts = [];
+        if (tempD) parts.push("温度換算 " + fmtPct(t0) + "→" + fmtPct(t1));
+        if (buzzD) parts.push("初動換算 " + fmtPct(b0) + "→" + fmtPct(b1));
+        if (churnD) parts.push("離脱換算 " + fmtPct(c0) + "→" + fmtPct(c1));
+        return parts.length ? "売上換算 " + parts.join(" ／ ") : "";
+      }
       function genCommProp(rethinkLeft){
         var b = S.comm; if (!b.owned || b.prop) return;
         var ti = b.typeIdx % 4, type = COMM_TYPES[ti];
         var g = S.games.filter(function(x){ return x.daysLeft > 0; })[0] || S.games[S.games.length - 1];
         var gt = g ? g.title : "新作";
-        var p = { kind:"comm", type:type, autoIdx:ti, cost:0, rethinkLeft:(rethinkLeft != null ? rethinkLeft : 2) };
+        var p = { kind:"comm", type:type, autoIdx:ti, cost:0, rethinkLeft:(rethinkLeft != null ? rethinkLeft : 2), fanGain:0, tempDelta:0, buzzDelta:0, churnDelta:0 };
         if (ti === 0){
           p.conf = randi(45, 92);
-          var fans = randi(10, 30), reach = randi(120, 900);
+          var fans = echoFanGain(0.025, 12); /* 現在フォロワーの +2.5%（下限12） */
+          var reach = Math.max(120, Math.round(S.followers * 0.45));
+          p.fanGain = fans; p.tempDelta = 6; p.buzzDelta = 5;
           p.title = "『" + gt + "』の開発者ポストを投稿する";
           p.desc = "Echo の下書き。温度の高い話題に寄せてある。盛りすぎた投稿は後で温度を下げるが、この案は盛っていない、とEchoは言う。";
-          p.effText = "フォロワー +" + fans + " ／ コミュ温度 +4 ／ 話題性 +3";
-          p.intel = "拡散見込みの信頼度 <b>" + p.conf + "%</b> ／ 予想リーチ <b>" + reach + " 人</b> — 信頼度が高いほど表示どおりに伸びる";
-          p.apply = function(){ S.followers += fans; S.liveState.temp = clamp(S.liveState.temp + 4, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 3, 0, 100); };
+          p.effText = "フォロワー +" + fans + "（現在 " + S.followers.toLocaleString("en-US") + "人の 2.5%）／ コミュ温度 +6 ／ 話題性 +5 ／ " + commPreview(6, 5, 0);
+          p.intel = "拡散見込みの信頼度 <b>" + p.conf + "%</b> ／ 予想リーチ <b>" + reach.toLocaleString("en-US") + " 人</b>（フォロワー規模に比例）— 信頼度が高いほど表示どおりに伸びる";
+          p.apply = function(){ S.followers += fans; S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 5, 0, 100); };
         } else if (ti === 1){
           p.conf = randi(40, 90); p.cost = 150;
-          var fans2 = randi(25, 50);
+          var fans2 = echoFanGain(0.04, 25); /* 現在フォロワーの +4.0%（下限25） */
+          p.fanGain = fans2; p.tempDelta = 7; p.buzzDelta = 9;
           p.title = "『" + gt + "』のコミュニティイベントを開く";
           p.desc = "スクショ投稿祭り。古参が戻ってくる顔が見える、とEcho。運営費が少しかかる。";
-          p.effText = "フォロワー +" + fans2 + " ／ コミュ温度 +5 ／ 話題性 +6";
-          p.intel = "集客見込みの信頼度 <b>" + p.conf + "%</b> ／ 運営費 <b>" + money(p.cost) + "</b>";
-          p.apply = function(){ S.followers += fans2; S.liveState.temp = clamp(S.liveState.temp + 5, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 6, 0, 100); };
+          p.effText = "フォロワー +" + fans2 + "（現在 " + S.followers.toLocaleString("en-US") + "人の 4.0%）／ コミュ温度 +7 ／ 話題性 +9 ／ " + commPreview(7, 9, 0);
+          p.intel = "集客見込みの信頼度 <b>" + p.conf + "%</b> ／ 運営費 <b>" + money(p.cost) + "</b> ／ 獲得はフォロワー規模に比例（4.0%、下限25人）";
+          p.apply = function(){ S.followers += fans2; S.liveState.temp = clamp(S.liveState.temp + 7, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 9, 0, 100); };
         } else if (ti === 2){
           p.conf = randi(35, 92);
           var sev = randi(30, 95);
+          p.tempDelta = 7; p.churnDelta = -5;
           p.title = "荒れたスレッドのモデレーション";
           p.desc = "『" + gt + "』の掲示板で言い争いが育っている。Echo の対応案： 該当ポストを畳んで、公式の見解を1本だけ置く。";
-          p.effText = "コミュ温度 +5 ／ 離脱率 −3pt（対応が噛み合えば）";
+          p.effText = "コミュ温度 +7 ／ 離脱率 −5pt（対応が噛み合えば）／ " + commPreview(7, 0, -5);
           p.intel = "過激度 <b>" + sev + "%</b> ／ 対応の信頼度 <b>" + p.conf + "%</b> — 信頼度40未満の対応は雑になり、逆に温度を下げることがある";
           p.apply = function(){
             if (p.conf < 40 && Math.random() < 0.5){ S.liveState.temp = clamp(S.liveState.temp - 6, 0, 100); return "対応が雑で火に油になった — コミュ温度 −6"; }
-            S.liveState.temp = clamp(S.liveState.temp + 5, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 3, 0, 100);
+            S.liveState.temp = clamp(S.liveState.temp + 7, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 5, 0, 100);
           };
         } else {
           p.conf = randi(35, 95);
           var risk = clamp(100 - p.conf + randi(-5, 10), 3, 80);
           p.risk = risk;
+          var fanLoss = echoFanGain(0.01, 12);
+          p.tempDelta = 8; p.churnDelta = -4;
           p.title = "公式声明を出す";
           p.desc = "例の件についての公式声明。Echo の文面は謝るべき所だけ謝っている。誠実さが足りない声明は、そのまま炎上の燃料になる。";
-          p.effText = "コミュ温度 +6 ／ 離脱率 −2pt（炎上しなければ）";
-          p.intel = "誠実度 <b>" + p.conf + "%</b> ／ 炎上リスク <b>" + risk + "%</b> — リスクは表示どおりの確率で判定される";
+          p.effText = "コミュ温度 +8 ／ 離脱率 −4pt（炎上しなければ）／ " + commPreview(8, 0, -4);
+          p.intel = "誠実度 <b>" + p.conf + "%</b> ／ 炎上リスク <b>" + risk + "%</b> — リスクは表示どおりの確率で判定される。炎上時のフォロワー減も規模比例（-" + fanLoss + "）";
           p.apply = function(){
-            if (Math.random() * 100 < risk){ S.liveState.temp = clamp(S.liveState.temp - 9, 0, 100); S.followers = Math.max(0, S.followers - 12); return "声明が火に油になった（炎上リスク " + risk + "% が的中）— コミュ温度 −9／フォロワー −12"; }
-            S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 2, 0, 100);
+            if (Math.random() * 100 < risk){ S.liveState.temp = clamp(S.liveState.temp - 9, 0, 100); S.followers = Math.max(0, S.followers - fanLoss); return "声明が火に油になった（炎上リスク " + risk + "% が的中）— コミュ温度 −9／フォロワー −" + fanLoss; }
+            S.liveState.temp = clamp(S.liveState.temp + 8, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 4, 0, 100);
           };
         }
         b.prop = p; renderLive();
@@ -3508,8 +3546,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (!bizSpendManDay()) return;
         S.decisions++;
         S.money -= p.cost;
+        var beforeFans = S.followers, beforeTempPct = tempSalesPct(), beforeBuzzPct = buzzBurstPct(), beforeChurnPct = churnSalesPct();
         var note = p.apply();
-        log("コミュニティ運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + " ／ 人日 −1、残り " + S.liveManDays + "）" + (note ? " — " + note : ""), note ? "bad" : "good");
+        var fanDelta = S.followers - beforeFans;
+        var resultLine = "結果： フォロワー " + (fanDelta >= 0 ? "+" : "") + fanDelta + "（" + beforeFans.toLocaleString("en-US") + " → " + S.followers.toLocaleString("en-US") + "）／ 売上換算 温度 " + fmtPct(beforeTempPct) + "→" + fmtPct(tempSalesPct()) + " ／ 初動 " + fmtPct(beforeBuzzPct) + "→" + fmtPct(buzzBurstPct()) + " ／ 離脱 " + fmtPct(beforeChurnPct) + "→" + fmtPct(churnSalesPct()) + "（継続倍率 ×" + commMult().toFixed(3) + "）";
+        log("コミュニティ運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + " ／ 人日 −1、残り " + S.liveManDays + "）" + (note ? " — " + note : "") + " ／ " + resultLine, note ? "bad" : "good");
         beep(560, 840, 0.09, "square");
         b.typeIdx++; b.prop = null; b.autoAt = 0; b.workEnd = performance.now() + 2000;
         renderLive(); renderTop();
@@ -3518,9 +3559,11 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var b = S.comm, ls = S.liveState;
         var stats = '<div class="live-stats">'
           + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（4事業で共有）</span>"
-          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b>（旧作運営と連動）</span>"
-          + '<span class="live-stat">フォロワー <b>' + S.followers + "</b></span>"
-          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b></span></div>";
+          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b> → 全売上 <b>" + fmtPct(tempSalesPct()) + "</b></span>"
+          + '<span class="live-stat">話題性 <b>' + Math.round(ls.buzz) + "</b> → 次作の初動 <b>" + fmtPct(buzzBurstPct()) + "</b></span>"
+          + '<span class="live-stat">フォロワー <b>' + S.followers.toLocaleString("en-US") + "</b></span>"
+          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b> → 全売上 <b>" + fmtPct(churnSalesPct()) + "</b></span></div>"
+          + commConvHtml();
         var mid = b.prop ? bizStatusLine(b, b.prop, "Echo") + bizCardHtml(b.prop, "community.json", "Echo")
           : '<div class="idleview" style="padding:10px">Echo がコミュニティの空気を読んでいる…</div>';
         return '<div class="biz-panel"><div class="llm-link">' + botBtn("live", 0, "#7ee2a8") + "<span><b>Echo</b>（" + esc(SUB_PERSONAS.comm.title) + "） — 「" + esc(SUB_PERSONAS.comm.catch) + "」</span></div>"
@@ -5813,7 +5856,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         flowThrGet: flowThrGet, flowThrSet: flowThrSet, flowGraphPairs: flowGraphPairs,
         flowConsts: { price:120, refund:60, mult:0.4, routeMult:0.35 },
         get flowEdgeSel(){ return flowEdgeSel; }, get flowSel(){ return flowSel; },
-        bugDebtTotal: bugDebtTotal, renderAll: renderAll, resetRun: resetRun
+        bugDebtTotal: bugDebtTotal, renderAll: renderAll, resetRun: resetRun,
+        /* Echo調整（2026-12-04）の検証用 */
+        tempSalesPct: tempSalesPct, churnSalesPct: churnSalesPct, buzzBurstPct: buzzBurstPct,
+        tempMult: tempMult, churnMult: churnMult, buzzMult: buzzMult, commMult: commMult,
+        commConvText: commConvText, commConvHtml: commConvHtml, echoFanGain: echoFanGain, fmtPct: fmtPct,
+        genCommProp: genCommProp, commDecide: commDecide, commPanelHtml: commPanelHtml, commPreview: commPreview,
+        genLiveProp: genLiveProp, liveDecide: liveDecide, renderLive: renderLive
       };
 
       /* ================= init ================= */
