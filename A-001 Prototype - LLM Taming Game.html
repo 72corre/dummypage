@@ -511,6 +511,13 @@ background:var(--panel2); color:var(--ink); font-weight:700; font-size:11.5px;
 .mine-row .mn-r{ margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums;}
 .thr-row{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink2); margin-top:7px; flex-wrap:wrap;}
 .thr-row b{ color:var(--ink); font-variant-numeric:tabular-nums;}
+/* D7 事業運営（完全版）： 4事業タブ＋事業パネル。判断ボタンはパネル下部に固定する */
+.biz-tabs{ flex:none; display:flex; gap:5px; flex-wrap:wrap;}
+.biz-tab{ flex:1 1 0; min-width:104px; min-height:34px; border:1.5px solid var(--line); background:var(--panel3); color:var(--ink2); border-radius:5px; font-size:12px; font-weight:700; padding:3px 6px; cursor:pointer; line-height:1.35;}
+.biz-tab small{ display:block; font-size:11.5px; font-weight:600; color:var(--ink3);}
+.biz-tab.on{ border-color:var(--gold); color:var(--ink); background:var(--panel2);}
+.biz-tab.locked{ opacity:.55;}
+.biz-panel{ flex:1; min-height:0; display:flex; flex-direction:column;}
 .price-choices{ display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;}
 .price-choices .mini-btn{ flex:1; min-height:46px; font-size:12px;}
 .extra-line{ font-size:12px; line-height:1.6; border:1px solid var(--line); border-radius:5px; padding:5px 9px; background:var(--panel3); color:var(--ink2);}
@@ -803,7 +810,7 @@ body{ overflow:auto;}
 </section>
 
 <section class="quad locked" id="quad-live">
-<div class="quad-head"><b>DISPLAY 7</b> Live Ops — ライブ運営
+<div class="quad-head"><b>DISPLAY 7</b> Business Ops — 事業運営
 <span class="qh-r" id="liveHint"></span>
 </div>
 <div class="quad-body" id="liveBody"></div>
@@ -936,6 +943,14 @@ var MAIL_AUTO_PRICES = [6800, 10000, 15000, 22000];
 var RES_TIER_PRICES = [11000, 20000, 34000];
 var RES_AUTO_PRICES = [14000, 22000, 34000, 48000];
 var LIVE_AUTO_PRICES = [28000, 45000, 70000];
+/* D7 事業運営（完全版・2026-12-04）： 新規3事業の自動化価格も D7 時代の水準
+   （単品 $4,500 の天井より明確に上、LIVE_AUTO の桁感 $28,000〜$70,000 に合わせる） */
+var COMM_AUTO_PRICES = [30000, 42000, 55000, 68000];
+var LOC_AUTO_PRICES = [32000, 48000, 65000];
+var BIZ_AUTO_PRICES = [35000, 52000, 70000];
+/* 新規事業の解放条件： コミュニティ＝フォロワー到達／ローカライズ＝発売カタログ本数／経営・契約＝ヒット作 or 契約オファー */
+var COMM_UNLOCK_FOLLOWERS = 300;
+var LOC_UNLOCK_SHIPPED = 5;
 /* 承認済み調整（2026-12-02）で追加した軸の価格。工程1〜4の単品天井 $4,500 の内側に収める */
 var GATE_PREP_PRICES = [700, 1600];
 var VERIFY_PRICES = [650, 1500, 2900];
@@ -976,7 +991,13 @@ mail:{ name:"Keigo", title:"敬語が過剰な秘書", catch:"恐れ入ります
 research:{ name:"Scout-9", title:"自信満々な自称アナリスト", catch:"データがそう言っています（どのデータかは内緒）", quirk:"相関と因果をよく混ぜる。グラフは雰囲気で読む",
   comments:["市場の声が聞こえます。幻聴かもしれません","この相関、因果です（断定）","サンプル数は3ですが確信は100%です"]},
 live:{ name:"Roadie", title:"現場の苦労人", catch:"運営は地味。でも誰かが見てる", quirk:"古参プレイヤーの名前を全員覚えている",
-  comments:["古参が戻ってくる顔、見えます","値付けだけは人間の仕事。怖い仕事","地味な更新ほど効くんです"]}
+  comments:["古参が戻ってくる顔、見えます","値付けだけは人間の仕事。怖い仕事","地味な更新ほど効くんです"]},
+comm:{ name:"Echo", title:"空気を読む広報", catch:"温度は正直です。盛りません", quirk:"荒れそうな芽を3手先まで読む。絵文字の量で場の温度を測る",
+  comments:["温度は上がってます。盛ってません、本当です","荒れる前に畳むのが私の仕事です","古参の沈黙がいちばん怖いんです"]},
+loc:{ name:"Atlas", title:"世界を渡る翻訳家", catch:"言葉は国境で痩せます", quirk:"直訳の事故現場を見すぎた。安い翻訳の話になると目が泳ぐ",
+  comments:["その言い回し、向こうでは別の意味です","安く済ませた言葉は、後で高くつきます","国境を越えるとジョークが先に死にます"]},
+biz:{ name:"Ledger", title:"数字で殴る交渉人", catch:"条件は全部、数字で言えます", quirk:"契約書の脚注まで読む。独占の二文字には目が光る",
+  comments:["配分は数字で殴り合いましょう","独占は甘いですよ。縛りもセットですが","脚注にこそ本音が書いてあります"]}
 };
 /* ===== AI SLOP 生成 ===== */
 var SLOP_BUZZ = ["革新的","シナジー","没入感MAX","次世代","エモい","バズ確実","神ゲー","AI搭載","24時間対応","業界初","唯一無二","想像を超える","サステナブル","ウェルビーイング","パラダイムシフト","エコシステム","フルスタック","アジャイル","データドリブン（自称）"];
@@ -1237,6 +1258,12 @@ rollbackUsed:false, rollbackSnap:null,
 trialShips:0, trialFee:4980, trialPending:false,
 oathStage:0, resGateCut:0, resMailSafe:0, resPriceHint:0, pendingInsight:null, orphanMines:[],
 liveState:{ temp:50, buzz:30, churn:12 }, liveManDays:4, liveThreshold:60,
+/* D7 事業運営（完全版）： 人日（liveManDays）は4事業で共有する共有資源。
+   各事業は専用bot＋提案ストリーム＋信頼度閾値の自動化を持ち、順に解放される */
+bizTab:"live",
+comm:{ owned:false, prop:null, typeIdx:0, workEnd:0, autoAt:0, auto:[0,0,0,0], threshold:60 },
+loc:{ owned:false, prop:null, typeIdx:0, workEnd:0, autoAt:0, auto:[0,0,0], threshold:60, pending:[], done:0 },
+biz:{ owned:false, prop:null, typeIdx:0, workEnd:0, autoAt:0, auto:[0,0,0], threshold:60, offerDay:0, exclusiveDays:0, contracts:0 },
 /* フェーズ2＋3の周回ステート： シート2（チケット/AP/純度/台帳）・CI・Gate通知 */
 s2:{ ap:10, tickets:[], tid:1, purity:100, ledger:[], d8Prop:null, d9Prop:null, d10Prop:null,
      fakeDemand:false, refundRate:0, supportAI:false, d8ThrM:70, d8ThrC:70, d10Thr:70,
@@ -1284,6 +1311,8 @@ function qNoise(i){ return clamp((20 - power(i)*1.8 - S.stages[i].prompt*3.5 - (
 /* ===== 承認済み調整の共通ヘルパー ===== */
 function relicIncomeMult(){ return 1 + 0.25 * eqLv("income") * masteryMult("income"); } /* 装備中かつそのレベルでのみ効く */
 function priceMult(){ return 1 + (S?S.priceLv||0:0)*0.35; } /* 販売単価の軸 */
+/* 経営・契約の伝播： 独占契約を受け入れた間は、宣伝プランが低コスト帯（$80以下）に縛られる */
+function promoAllowed(pl){ return !(S && S.biz && S.biz.exclusiveDays > 0) || pl.cost <= 80; }
 function convMult(){ return 1 + (S?S.convLv||0:0)*0.45; } /* フォロワー→売上の変換率の軸 */
 function salesBuffMult(){ return (S && S.buffs.salesGames > 0) ? 1 + S.buffs.salesMult : 1; } /* DISPLAY 6調査の売上倍率 */
 /* D6売上倍率インサイト（レベルデザイン見直し）： 倍率は根拠納得度の関数。
@@ -1725,7 +1754,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           for (var c=0;c<COPY_HEAD.length;c++){ if (COPY_HEAD[c] !== pr.head){ pr.head = COPY_HEAD[c]; break; } }
         } else if (pr.kind === 3){
           var disc = S.buffs.promoDiscount ? 0.75 : 1;
-          for (var d=0;d<PROMO_PLANS.length;d++){ if (PROMO_PLANS[d].name !== pr.name){ pr.name = PROMO_PLANS[d].name; pr.cost = Math.round(PROMO_PLANS[d].cost*disc/5)*5; pr.mult = PROMO_PLANS[d].mult; break; } }
+          for (var d=0;d<PROMO_PLANS.length;d++){ if (PROMO_PLANS[d].name !== pr.name && promoAllowed(PROMO_PLANS[d])){ pr.name = PROMO_PLANS[d].name; pr.cost = Math.round(PROMO_PLANS[d].cost*disc/5)*5; pr.mult = PROMO_PLANS[d].mult; break; } }
         }
         pr.slop = makeSlop(i);
         return pr;
@@ -1802,6 +1831,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         var pool = PROMO_PLANS.slice();
         if (p >= 7) pool.push({ name:"大型イベント連動キャンペーン", cost:400, mult:2.7 });
+        if (S.biz && S.biz.exclusiveDays > 0) pool = pool.filter(promoAllowed); /* 独占中： 宣伝の選択肢が縛られる（経営・契約からの伝播） */
         var pr = pick(pool);
         var disc = S.buffs.promoDiscount ? 0.75 : 1;
         return { kind:3, name:pr.name, cost:Math.round(pr.cost*disc/5)*5, mult:pr.mult, slop:makeSlop(3) };
@@ -2735,7 +2765,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         } else if (n === 7){
           if (S.money < buyPrice(DISPLAY_PRICES[7])) return;
           S.money -= buyPrice(DISPLAY_PRICES[7]); S.liveOwned = true; S.goalReached = true;
-          log("DISPLAY 7（ライブ運営）を設置。画面使用率 4/4 — 机が埋まった！", "gold");
+          log("DISPLAY 7（事業運営）を設置。画面使用率 4/4 — 机が埋まった！ まずは旧作運営（Roadie）から。残り3事業は条件を満たすと順に解放される。", "gold");
           toast("画面使用率 4/4 到達！ M&Aで売却できる", "good");
           S.liveWorkEnd = performance.now() + 1500;
         }
@@ -3156,7 +3186,14 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           return;
         }
         quad.classList.remove("locked");
-        hint.textContent = "人日 " + S.liveManDays + " ／ 価格改定だけは自動化できない";
+        /* D7 事業運営（完全版）： 4事業はタブ切替で見せる（同時表示で潰さない）。
+           未解放の事業はタブに解放条件と現在値を出す */
+        var tabsHtml = bizTabsHtml();
+        if (S.bizTab === "comm" && S.comm.owned){ hint.textContent = "人日 " + S.liveManDays + "（4事業で共有）／ コミュ温度は旧作運営と連動"; body.innerHTML = tabsHtml + commPanelHtml(); bindBizPanel(body); return; }
+        if (S.bizTab === "loc" && S.loc.owned){ hint.textContent = "人日 " + S.liveManDays + "（4事業で共有）／ 誤訳リスクは D8 と地雷キューに伝播"; body.innerHTML = tabsHtml + locPanelHtml(); bindBizPanel(body); return; }
+        if (S.bizTab === "biz" && S.biz.owned){ hint.textContent = "人日 " + S.liveManDays + "（4事業で共有）" + (S.biz.exclusiveDays > 0 ? "／ 独占中（残り " + S.biz.exclusiveDays + " 日）— 宣伝は低コスト帯のみ" : ""); body.innerHTML = tabsHtml + bizPanelHtml(); bindBizPanel(body); return; }
+        if (S.bizTab !== "live") S.bizTab = "live";
+        hint.textContent = "人日 " + S.liveManDays + "（4事業で共有）／ 価格改定だけは自動化できない";
         var p = S.liveProp;
         var ls = S.liveState;
         var statsHtml = '<div class="live-stats">'
@@ -3234,15 +3271,371 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         } else {
           mid = '<div class="idleview" style="padding:10px">Roadie が販売中のゲームの様子を見ている…</div>';
         }
-        body.innerHTML = '<div class="llm-link">' + botBtn("live", 0, "#ffa26b") + "<span><b>Roadie</b>（" + esc(SUB_PERSONAS.live.title) + "） · 運営ボット稼働中 — 「" + esc(SUB_PERSONAS.live.catch) + "」</span></div>"
+        body.innerHTML = tabsHtml + '<div class="llm-link">' + botBtn("live", 0, "#ffa26b") + "<span><b>Roadie</b>（" + esc(SUB_PERSONAS.live.title) + "） · 運営ボット稼働中 — 「" + esc(SUB_PERSONAS.live.catch) + "」</span></div>"
           + statsHtml + maintHtml + thrHtml + mineHtml + mid
           + '<div style="margin-top:7px;flex:1;min-height:0;display:flex;flex-direction:column">' + gamesListHtml() + "</div>";
         bindDecideButtons(body);
+        bindBizTabs(body);
         var ths = body.querySelectorAll("[data-thr]");
         for (var ti2=0; ti2<ths.length; ti2++) ths[ti2].addEventListener("click", function(){
           S.liveThreshold = clamp((S.liveThreshold || 60) + parseInt(this.getAttribute("data-thr"), 10), 0, 100);
           renderLive();
         });
+      }
+
+      /* ================= D7 事業運営（完全版・2026-12-04） =================
+         旧作運営（Roadie・既存のライブ運営）の上に、3事業を同じ作法で積む：
+         - 解放は条件順（コミュニティ→ローカライズ→経営・契約）
+         - 判断は「受け入れる／考え直させる」＋差し戻し上限、判断材料の数字つき
+           （審査基準A： 読める数字／B： 下流への伝播／C： 安く済ませる誘惑）
+         - 人日は S.liveManDays を4事業で共有（既存D7の人日を全体の資源に昇格）
+         - 自動化は信頼度閾値方式（閾値未満は判断待ち、自動承認でも人日を消費） */
+      var COMM_TYPES = ["公式投稿","コミュニティイベント","モデレーション","公式声明"];
+      var COMM_AUTO_NAMES = ["公式投稿の自動化","コミュニティイベントの自動化","モデレーションの自動化","公式声明の自動化"];
+      var LOC_TYPES = ["ローカライズ発注","移植発注","翻訳の品質判断"];
+      var LOC_AUTO_NAMES = ["ローカライズ発注の自動化","移植発注の自動化","翻訳の品質判断の自動化"];
+      var LOC_LANGS = ["英語","中国語（簡体字）","韓国語","ドイツ語","フランス語","スペイン語","ポルトガル語"];
+      var LOC_PLATS = ["Steam","Switch","PS5","Xbox","モバイル"];
+      var LOC_QUALITY = [
+        { name:"激安AI翻訳（監修なし）", cost:200, risk:45, boost:0.06 },
+        { name:"標準翻訳（外注）", cost:900, risk:12, boost:0.12 },
+        { name:"ネイティブ監修つき翻訳", cost:2600, risk:3, boost:0.18 }
+      ];
+      var BIZ_TYPES = ["契約条件の承認","独占契約の可否","外注の承認"];
+      var BIZ_AUTO_NAMES = ["契約条件の自動化","独占判断の自動化","外注承認の自動化"];
+      function hasHitGame(){ return S.games.some(function(g){ return g.q >= 65; }); }
+      function checkBizUnlocks(){
+        if (!S || !S.liveOwned) return false;
+        var changed = false;
+        if (!S.comm.owned && S.followers >= COMM_UNLOCK_FOLLOWERS){
+          S.comm.owned = true; S.comm.workEnd = performance.now() + 1200; changed = true;
+          log("コミュニティ運営が解放された — フォロワー " + S.followers + " 人到達。Echo が着任した（D7のタブで切り替える）。", "gold");
+          toast("新事業： コミュニティ運営（Echo）解放", "good"); cheer("✓ コミュニティ運営 解放 — Echo 着任");
+        }
+        if (!S.loc.owned && S.shipped >= LOC_UNLOCK_SHIPPED){
+          S.loc.owned = true; S.loc.workEnd = performance.now() + 1200; changed = true;
+          log("ローカライズ・移植が解放された — 発売カタログ " + S.shipped + " 本到達。Atlas が着任した。", "gold");
+          toast("新事業： ローカライズ・移植（Atlas）解放", "good"); cheer("✓ ローカライズ・移植 解放 — Atlas 着任");
+        }
+        if (!S.biz.owned){
+          if (!S.biz.offerDay) S.biz.offerDay = S.day + 8;
+          if (hasHitGame() || S.day >= S.biz.offerDay){
+            S.biz.owned = true; S.biz.workEnd = performance.now() + 1200; changed = true;
+            log(hasHitGame() ? "経営・契約が解放された — ヒット作が出たので契約の話が舞い込み始めた。Ledger が着任した。" : "経営・契約が解放された — 契約オファーが届いた。Ledger が着任した。", "gold");
+            toast("新事業： 経営・契約（Ledger）解放", "good"); cheer("✓ 経営・契約 解放 — Ledger 着任");
+          }
+        }
+        return changed;
+      }
+      function bizSpendManDay(){
+        if (S.liveManDays < 1){ toast("人日が尽きた — 次の期（明日）まで待つ（人日は4事業で共有）"); return false; }
+        S.liveManDays--; return true;
+      }
+      /* ---- タブとパネルの共通部品 ---- */
+      function bizTabsHtml(){
+        function tab(key, label, owned, cond){
+          return '<button type="button" class="biz-tab' + (S.bizTab === key ? " on" : "") + (owned ? "" : " locked") + '" data-biztab="' + key + '">' + label + (owned ? "" : "<small>" + cond + "</small>") + "</button>";
+        }
+        return '<div class="biz-tabs">'
+          + tab("live", "旧作運営 · Roadie", true, "")
+          + tab("comm", "コミュニティ · Echo", S.comm.owned, "解放： フォロワー " + COMM_UNLOCK_FOLLOWERS + "（現在 " + S.followers + "）")
+          + tab("loc", "ローカライズ · Atlas", S.loc.owned, "解放： 発売 " + LOC_UNLOCK_SHIPPED + " 本（現在 " + S.shipped + "）")
+          + tab("biz", "経営・契約 · Ledger", S.biz.owned, "解放： ヒット作 or 契約オファー")
+          + "</div>";
+      }
+      function bindBizTabs(body){
+        var ts = body.querySelectorAll("[data-biztab]");
+        for (var i=0;i<ts.length;i++) ts[i].addEventListener("click", function(){
+          var k = this.getAttribute("data-biztab");
+          if (k === "comm" && !S.comm.owned){ toast("コミュニティ運営は フォロワー " + COMM_UNLOCK_FOLLOWERS + " 人で解放（現在 " + S.followers + " 人）"); return; }
+          if (k === "loc" && !S.loc.owned){ toast("ローカライズ・移植は 発売 " + LOC_UNLOCK_SHIPPED + " 本で解放（現在 " + S.shipped + " 本）"); return; }
+          if (k === "biz" && !S.biz.owned){ toast("経営・契約は ヒット作（品質65以上）か、契約オファーの到着で解放される"); return; }
+          S.bizTab = k; renderLive();
+        });
+      }
+      function bindBizPanel(body){
+        bindBizTabs(body);
+        bindDecideButtons(body);
+        var ths = body.querySelectorAll("[data-bizthr]");
+        for (var i=0;i<ths.length;i++) ths[i].addEventListener("click", function(){
+          var pp = this.getAttribute("data-bizthr").split(":");
+          var bb = S[pp[0]]; if (!bb) return;
+          bb.threshold = clamp(bb.threshold + parseInt(pp[1], 10), 0, 100);
+          renderLive();
+        });
+      }
+      function bizThrHtml(key, b, botName){
+        if (!b.auto.some(function(x){ return x; })) return "";
+        return '<div class="thr-row">自動化の信頼度閾値： <button type="button" class="mini-btn" data-bizthr="' + key + ':-5">−5</button><b>' + b.threshold + '</b><button type="button" class="mini-btn" data-bizthr="' + key + ':5">+5</button>'
+          + '<span>提案の信頼度が閾値以上なら ' + botName + ' が自動で受け入れる（人日は消費）。未満なら自動処理せず、あなたの判断を待つ</span></div>';
+      }
+      function bizStatusLine(b, p, botName){
+        if (p.autoIdx != null && b.auto[p.autoIdx]){
+          return (p.conf >= b.threshold)
+            ? '<div class="ms-line" style="margin-top:7px;color:#7ee2a8;font-size:11.5px">● 信頼度 ' + p.conf + " が閾値 " + b.threshold + " 以上 — " + botName + "が自動で受け入れる（人日は消費する）</div>"
+            : '<div class="ms-line" style="margin-top:7px;color:var(--amber);font-size:11.5px">● 信頼度 ' + p.conf + " が閾値 " + b.threshold + " 未満 — 自動処理せず、あなたの判断を待っている</div>";
+        }
+        return '<div class="ms-line" style="margin-top:7px;color:var(--ink3);font-size:11.5px">● あなたの判断待ち — この判断はまだ自動化されていない</div>';
+      }
+      function bizCardHtml(p, file, who){
+        return '<div class="prop-card" data-drag="' + p.kind + ':0" style="margin-top:7px">'
+          + '<div class="pc-top"><span class="pc-file">' + file + "</span><span>" + who + " · " + esc(p.type) + "</span>"
+          + (p.conf != null ? '<span class="pips">信頼度 <b style="color:var(--ink)">' + p.conf + "</b></span>" : "")
+          + "</div>"
+          + '<div class="pc-title" style="font-size:14.5px">' + esc(p.title) + "</div>"
+          + '<div class="pc-lines">' + esc(p.desc) + "</div>"
+          + '<div class="stakes"><span class="stake hot">コスト <b>' + money(p.cost) + '</b></span><span class="stake">効果 <b>' + esc(p.effText || "") + '</b></span><span class="stake">人日 <b>' + S.liveManDays + "</b>（共有）</span></div>"
+          + (p.intel ? '<div class="intel" style="margin-top:6px">' + p.intel + "</div>" : "")
+          + "</div>";
+      }
+      function bizDecideRow(kind, p){
+        return '<div class="decide-row" style="margin-top:7px">'
+          + '<button type="button" class="btn-rej" data-decide="' + kind + ':0:-1"' + (p.rethinkLeft <= 0 ? " disabled" : "") + '>← 考え直させる<small>' + (p.rethinkLeft > 0 ? "残り" + p.rethinkLeft + "回" : "差し戻し上限") + "</small></button>"
+          + '<button type="button" class="btn-acc" data-decide="' + kind + ':0:1">受け入れる →<small>' + esc(p.type) + "を実施（人日 1）</small></button></div>";
+      }
+      /* ---- コミュニティ運営（Echo）： 持続状態は旧作運営のコミュ温度と連動 ---- */
+      function genCommProp(rethinkLeft){
+        var b = S.comm; if (!b.owned || b.prop) return;
+        var ti = b.typeIdx % 4, type = COMM_TYPES[ti];
+        var g = S.games.filter(function(x){ return x.daysLeft > 0; })[0] || S.games[S.games.length - 1];
+        var gt = g ? g.title : "新作";
+        var p = { kind:"comm", type:type, autoIdx:ti, cost:0, rethinkLeft:(rethinkLeft != null ? rethinkLeft : 2) };
+        if (ti === 0){
+          p.conf = randi(45, 92);
+          var fans = randi(10, 30), reach = randi(120, 900);
+          p.title = "『" + gt + "』の開発者ポストを投稿する";
+          p.desc = "Echo の下書き。温度の高い話題に寄せてある。盛りすぎた投稿は後で温度を下げるが、この案は盛っていない、とEchoは言う。";
+          p.effText = "フォロワー +" + fans + " ／ コミュ温度 +4 ／ 話題性 +3";
+          p.intel = "拡散見込みの信頼度 <b>" + p.conf + "%</b> ／ 予想リーチ <b>" + reach + " 人</b> — 信頼度が高いほど表示どおりに伸びる";
+          p.apply = function(){ S.followers += fans; S.liveState.temp = clamp(S.liveState.temp + 4, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 3, 0, 100); };
+        } else if (ti === 1){
+          p.conf = randi(40, 90); p.cost = 150;
+          var fans2 = randi(25, 50);
+          p.title = "『" + gt + "』のコミュニティイベントを開く";
+          p.desc = "スクショ投稿祭り。古参が戻ってくる顔が見える、とEcho。運営費が少しかかる。";
+          p.effText = "フォロワー +" + fans2 + " ／ コミュ温度 +5 ／ 話題性 +6";
+          p.intel = "集客見込みの信頼度 <b>" + p.conf + "%</b> ／ 運営費 <b>" + money(p.cost) + "</b>";
+          p.apply = function(){ S.followers += fans2; S.liveState.temp = clamp(S.liveState.temp + 5, 0, 100); S.liveState.buzz = clamp(S.liveState.buzz + 6, 0, 100); };
+        } else if (ti === 2){
+          p.conf = randi(35, 92);
+          var sev = randi(30, 95);
+          p.title = "荒れたスレッドのモデレーション";
+          p.desc = "『" + gt + "』の掲示板で言い争いが育っている。Echo の対応案： 該当ポストを畳んで、公式の見解を1本だけ置く。";
+          p.effText = "コミュ温度 +5 ／ 離脱率 −3pt（対応が噛み合えば）";
+          p.intel = "過激度 <b>" + sev + "%</b> ／ 対応の信頼度 <b>" + p.conf + "%</b> — 信頼度40未満の対応は雑になり、逆に温度を下げることがある";
+          p.apply = function(){
+            if (p.conf < 40 && Math.random() < 0.5){ S.liveState.temp = clamp(S.liveState.temp - 6, 0, 100); return "対応が雑で火に油になった — コミュ温度 −6"; }
+            S.liveState.temp = clamp(S.liveState.temp + 5, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 3, 0, 100);
+          };
+        } else {
+          p.conf = randi(35, 95);
+          var risk = clamp(100 - p.conf + randi(-5, 10), 3, 80);
+          p.risk = risk;
+          p.title = "公式声明を出す";
+          p.desc = "例の件についての公式声明。Echo の文面は謝るべき所だけ謝っている。誠実さが足りない声明は、そのまま炎上の燃料になる。";
+          p.effText = "コミュ温度 +6 ／ 離脱率 −2pt（炎上しなければ）";
+          p.intel = "誠実度 <b>" + p.conf + "%</b> ／ 炎上リスク <b>" + risk + "%</b> — リスクは表示どおりの確率で判定される";
+          p.apply = function(){
+            if (Math.random() * 100 < risk){ S.liveState.temp = clamp(S.liveState.temp - 9, 0, 100); S.followers = Math.max(0, S.followers - 12); return "声明が火に油になった（炎上リスク " + risk + "% が的中）— コミュ温度 −9／フォロワー −12"; }
+            S.liveState.temp = clamp(S.liveState.temp + 6, 0, 100); S.liveState.churn = clamp(S.liveState.churn - 2, 0, 100);
+          };
+        }
+        b.prop = p; renderLive();
+      }
+      function commDecide(dir, byAuto){
+        var b = S.comm, p = b.prop; if (!p) return;
+        if (dir < 0){
+          if (p.rethinkLeft <= 0){ if (!byAuto) toast("差し戻しは上限に達した — この案で判断するしかない"); return; }
+          var left = p.rethinkLeft - 1;
+          b.prop = null; b.autoAt = 0;
+          log("Echo に考え直させた（差し戻し残り " + left + " 回）。");
+          genCommProp(left); renderLive(); return;
+        }
+        if (p.cost > 0 && S.money < p.cost){ if (!byAuto) toast("費用 " + money(p.cost) + " が足りない"); return; }
+        if (!bizSpendManDay()) return;
+        S.decisions++;
+        S.money -= p.cost;
+        var note = p.apply();
+        log("コミュニティ運営を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + " ／ 人日 −1、残り " + S.liveManDays + "）" + (note ? " — " + note : ""), note ? "bad" : "good");
+        beep(560, 840, 0.09, "square");
+        b.typeIdx++; b.prop = null; b.autoAt = 0; b.workEnd = performance.now() + 2000;
+        renderLive(); renderTop();
+      }
+      function commPanelHtml(){
+        var b = S.comm, ls = S.liveState;
+        var stats = '<div class="live-stats">'
+          + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（4事業で共有）</span>"
+          + '<span class="live-stat">コミュ温度 <b>' + Math.round(ls.temp) + "</b>（旧作運営と連動）</span>"
+          + '<span class="live-stat">フォロワー <b>' + S.followers + "</b></span>"
+          + '<span class="live-stat">離脱率 <b>' + Math.round(ls.churn) + "%</b></span></div>";
+        var mid = b.prop ? bizStatusLine(b, b.prop, "Echo") + bizCardHtml(b.prop, "community.json", "Echo")
+          : '<div class="idleview" style="padding:10px">Echo がコミュニティの空気を読んでいる…</div>';
+        return '<div class="biz-panel"><div class="llm-link">' + botBtn("live", 0, "#7ee2a8") + "<span><b>Echo</b>（" + esc(SUB_PERSONAS.comm.title) + "） — 「" + esc(SUB_PERSONAS.comm.catch) + "」</span></div>"
+          + stats + bizThrHtml("comm", b, "Echo") + mid + (b.prop ? bizDecideRow("comm", b.prop) : "") + "</div>";
+      }
+      /* ---- ローカライズ・移植（Atlas）： 安い翻訳の誤訳リスクが D8 と地雷キューに伝播する ---- */
+      function genLocProp(rethinkLeft){
+        var b = S.loc; if (!b.owned || b.prop) return;
+        if (!S.games.length){ b.workEnd = performance.now() + 2500; return; }
+        var ti = b.typeIdx % 3, type = LOC_TYPES[ti];
+        var g = S.games.filter(function(x){ return x.daysLeft > 0; })[0] || S.games[S.games.length - 1];
+        var lang = pick(LOC_LANGS), plat = pick(LOC_PLATS);
+        var p = { kind:"loc", type:type, autoIdx:ti, rethinkLeft:(rethinkLeft != null ? rethinkLeft : 2), gameTitle:g.title, lang:lang };
+        if (ti === 2){
+          var mine = b.pending.filter(function(x){ return x.gameTitle === g.title; });
+          var rsum = mine.reduce(function(a, x){ return a + x.risk; }, 0);
+          p.conf = randi(70, 96); p.cost = 1800;
+          p.title = "『" + g.title + "』" + lang + "版の翻訳品質を見直す";
+          p.desc = "Atlas の提案： 公開済みの翻訳をネイティブ監修で引き直す。潜伏中の誤訳リスクを、表に出る前に消せる。";
+          p.effText = "この作品の潜伏誤訳リスク " + mine.length + " 件を消去 ／ 訴求 ×1.04";
+          p.intel = "現在の潜伏リスク合計 <b>" + rsum + "%</b>（" + mine.length + " 件）／ 見直し後の誤訳リスク <b>3%</b> ／ 見直しの信頼度 <b>" + p.conf + "%</b>";
+          p.apply = function(){
+            var before = b.pending.length;
+            b.pending = b.pending.filter(function(x){ return x.gameTitle !== g.title; });
+            if (g.daysLeft > 0) g.promo *= 1.04;
+            if (before > b.pending.length) return "潜伏していた誤訳リスク " + (before - b.pending.length) + " 件を消した";
+          };
+        } else {
+          var qr = Math.random();
+          var q = LOC_QUALITY[qr < 0.5 ? 0 : qr < 0.85 ? 1 : 2]; /* Atlas は安い翻訳を出しがち — 安く済ませる誘惑 */
+          p.conf = randi(42, 94); p.cost = q.cost; p.qual = q;
+          p.title = "『" + g.title + "』を " + lang + "／" + plat + " へ" + (ti === 0 ? "ローカライズ" : "移植");
+          p.desc = "Atlas の提案： 対象タイトル×言語・プラットフォーム×翻訳品質の組み合わせ。安い翻訳は早くて広がるが、誤訳リスクが後からレビューとクレームになって戻ってくる。";
+          p.effText = "その作品の訴求 ×" + (1 + q.boost).toFixed(2) + " ／ " + lang + "圏のフォロワー +" + Math.round(q.boost * 100);
+          p.intel = "市場適合度 <b>" + p.conf + "%</b> ／ 翻訳品質 <b>" + q.name + "</b>（" + money(q.cost) + "）／ 誤訳リスク <b>" + q.risk + "%</b> — 顕在化すると D8 のレビュー・クレーム（シート2チケット）と D7 の地雷キューに伝播する";
+          p.apply = function(){
+            if (g.daysLeft > 0) g.promo *= (1 + q.boost);
+            S.followers += Math.round(q.boost * 100);
+            if (q.risk >= 20){
+              b.pending.push({ gameTitle:g.title, lang:lang, risk:q.risk, atDay:S.day + randi(2, 4) });
+              return "誤訳リスク " + q.risk + "% が潜伏した（数日後に顕在化するか判定される）";
+            }
+          };
+        }
+        b.prop = p; renderLive();
+      }
+      function locDecide(dir, byAuto){
+        var b = S.loc, p = b.prop; if (!p) return;
+        if (dir < 0){
+          if (p.rethinkLeft <= 0){ if (!byAuto) toast("差し戻しは上限に達した — この案で判断するしかない"); return; }
+          var left = p.rethinkLeft - 1;
+          b.prop = null; b.autoAt = 0;
+          log("Atlas に考え直させた（差し戻し残り " + left + " 回）。");
+          genLocProp(left); renderLive(); return;
+        }
+        if (p.cost > 0 && S.money < p.cost){ if (!byAuto) toast("費用 " + money(p.cost) + " が足りない"); return; }
+        if (!bizSpendManDay()) return;
+        S.decisions++;
+        S.money -= p.cost;
+        var note = p.apply();
+        b.done++;
+        log("ローカライズ・移植を実行：" + p.title + "（" + p.effText + " ／ -" + money(p.cost) + " ／ 人日 −1、残り " + S.liveManDays + "）" + (note ? " — " + note : ""), note ? "gold" : "good");
+        beep(560, 840, 0.09, "square");
+        b.typeIdx++; b.prop = null; b.autoAt = 0; b.workEnd = performance.now() + 2000;
+        renderLive(); renderTop();
+      }
+      function locPanelHtml(){
+        var b = S.loc;
+        var rsum = b.pending.reduce(function(a, x){ return a + x.risk; }, 0);
+        var stats = '<div class="live-stats">'
+          + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（4事業で共有）</span>"
+          + '<span class="live-stat">対応済み <b>' + b.done + "</b> 件</span>"
+          + '<span class="live-stat">カタログ <b>' + S.shipped + "</b> 本</span>"
+          + '<span class="live-stat">潜伏中の誤訳リスク <b>' + b.pending.length + " 件／合計 " + rsum + "%</b></span></div>";
+        var mid = b.prop ? bizStatusLine(b, b.prop, "Atlas") + bizCardHtml(b.prop, "localize.json", "Atlas")
+          : '<div class="idleview" style="padding:10px">Atlas が次の市場への言葉を探している…</div>';
+        return '<div class="biz-panel"><div class="llm-link">' + botBtn("live", 0, "#8fc7ff") + "<span><b>Atlas</b>（" + esc(SUB_PERSONAS.loc.title) + "） — 「" + esc(SUB_PERSONAS.loc.catch) + "」</span></div>"
+          + stats + bizThrHtml("loc", b, "Atlas") + mid + (b.prop ? bizDecideRow("loc", b.prop) : "") + "</div>";
+      }
+      /* 誤訳リスクの判定（日次）： 潜伏していた誤訳が、D8側のクレームと D7 の地雷キューに現れる */
+      function locProcessPending(){
+        if (!S.loc || !S.loc.pending.length) return;
+        var still = [];
+        S.loc.pending.forEach(function(pd){
+          if (S.day < pd.atDay){ still.push(pd); return; }
+          if (Math.random() * 100 < pd.risk){
+            var tg = null;
+            S.games.forEach(function(g){ if (g.title === pd.gameTitle) tg = g; });
+            if (tg && tg.daysLeft > 0) tg.mines.push({ kind:"誤訳クレーム", weight:9 });
+            else S.orphanMines.push({ kind:"誤訳クレーム", weight:9 });
+            var tk = s2AddTicket("incident", "誤訳クレーム： 『" + pd.gameTitle + "』" + pd.lang + "版の誤訳がレビューで指摘された", "Atlas（ローカライズ・移植）", 2, {});
+            if (S.s2) S.s2.refundRate = clamp((S.s2.refundRate || 0) + 3, 0, 30);
+            S.liveState.temp = clamp(S.liveState.temp - 4, 0, 100);
+            log("ローカライズの誤訳が伝播した： 『" + pd.gameTitle + "』" + pd.lang + "版 — レビューで誤訳が指摘され、D8側にクレーム" + (tk ? "（シート2のチケットになった）" : "（シート2未解放のためチケット化はなし）") + "／D7の地雷キューに「誤訳クレーム」／返金率 +3%／コミュ温度 −4。", "bad");
+            toast("誤訳クレームが伝播 — 『" + pd.gameTitle + "』" + pd.lang + "版", "bad");
+          } else {
+            log("『" + pd.gameTitle + "』" + pd.lang + "版の誤訳リスクは顕在化しなかった（リスク " + pd.risk + "% を回避）。", "good");
+          }
+        });
+        S.loc.pending = still;
+      }
+      /* ---- 経営・契約（Ledger）： 独占の受け入れは宣伝の選択肢を縛る（他所への伝播） ---- */
+      function genBizProp(rethinkLeft){
+        var b = S.biz; if (!b.owned || b.prop) return;
+        var ti = b.typeIdx % 3, type = BIZ_TYPES[ti];
+        var p = { kind:"biz", type:type, autoIdx:ti, cost:0, rethinkLeft:(rethinkLeft != null ? rethinkLeft : 2), conf:randi(40, 94) };
+        if (ti === 0){
+          var share = randi(55, 85), adv = share * randi(18, 30);
+          p.title = "パブリッシャー契約の条件を承認する";
+          p.desc = "Ledger の交渉案。収益配分と前払い金がセット。受けると次の2作の売上が底上げされる。取り分の数字がすべてだ。";
+          p.effText = "前払い金 +" + money(adv) + " ／ 次の2作の売上 +8%";
+          p.intel = "あなたの取り分 <b>" + share + "%</b>（相手 " + (100 - share) + "%）／ 前払い金 <b>" + money(adv) + "</b> ／ 契約の信頼度 <b>" + p.conf + "%</b>";
+          p.apply = function(){
+            S.money += adv; b.contracts++;
+            if (!(S.buffs.salesGames > 0 && (S.buffs.salesMult || 0) > 0.08)) S.buffs.salesMult = 0.08;
+            S.buffs.salesGames = (S.buffs.salesGames || 0) + 2;
+          };
+        } else if (ti === 1){
+          var days = pick([14, 21, 30]), reward = days * randi(140, 300);
+          p.title = "プラットフォーム独占契約を受ける";
+          p.desc = "Ledger の警告つき： 見返りは大きいが、独占中は工程4の宣伝プランが低コスト帯（口コミのみ／SNSバズ／ファン先行）に縛られ、大型の宣伝は打てなくなる。";
+          p.effText = "見返り +" + money(reward) + " ／ " + days + "日間は宣伝が制限される";
+          p.intel = "独占期間 <b>" + days + "日</b> ／ 見返り <b>" + money(reward) + "</b> ／ 相手の信頼度 <b>" + p.conf + "%</b> — 制限は D7 の外（工程4の宣伝）に効く伝播";
+          p.apply = function(){
+            S.money += reward; b.contracts++; b.exclusiveDays = days;
+            return "独占が始まった — " + days + "日間、工程4の宣伝プランは低コスト帯のみになる";
+          };
+        } else {
+          var cost = Math.round(randi(1200, 3200) / 10) * 10;
+          p.cost = cost;
+          p.title = "外注スタジオへの発注を承認する";
+          p.desc = "Ledger の見積もり。得意分野の外注は次作の品質に直接乗る。見積もりの信頼度が低い外注は、安くても博打になる。";
+          p.effText = "次作の想定品質 +6";
+          p.intel = "外注費 <b>" + money(cost) + "</b> ／ 品質寄与の信頼度 <b>" + p.conf + "%</b>";
+          p.apply = function(){ S.buffs.qualityPlus = (S.buffs.qualityPlus || 0) + 6; };
+        }
+        b.prop = p; renderLive();
+      }
+      function bizDecide(dir, byAuto){
+        var b = S.biz, p = b.prop; if (!p) return;
+        if (dir < 0){
+          if (p.rethinkLeft <= 0){ if (!byAuto) toast("差し戻しは上限に達した — この案で判断するしかない"); return; }
+          var left = p.rethinkLeft - 1;
+          b.prop = null; b.autoAt = 0;
+          log("Ledger に考え直させた（差し戻し残り " + left + " 回）。");
+          genBizProp(left); renderLive(); return;
+        }
+        if (p.cost > 0 && S.money < p.cost){ if (!byAuto) toast("外注費 " + money(p.cost) + " が足りない"); return; }
+        if (!bizSpendManDay()) return;
+        S.decisions++;
+        S.money -= p.cost;
+        var note = p.apply();
+        log("経営・契約を実行：" + p.title + "（" + p.effText + (p.cost ? " ／ -" + money(p.cost) : "") + " ／ 人日 −1、残り " + S.liveManDays + "）" + (note ? " — " + note : ""), note ? "gold" : "good");
+        beep(560, 840, 0.09, "square");
+        b.typeIdx++; b.prop = null; b.autoAt = 0; b.workEnd = performance.now() + 2000;
+        renderLive(); renderTop();
+      }
+      function bizPanelHtml(){
+        var b = S.biz;
+        var stats = '<div class="live-stats">'
+          + '<span class="live-stat">人日 <b>' + S.liveManDays + "</b>（4事業で共有）</span>"
+          + '<span class="live-stat">契約件数 <b>' + b.contracts + "</b></span>"
+          + '<span class="live-stat">独占 <b>' + (b.exclusiveDays > 0 ? "あと " + b.exclusiveDays + " 日（宣伝は低コスト帯のみ）" : "なし") + "</b></span>"
+          + '<span class="live-stat">ヒット作 <b>' + (hasHitGame() ? "あり" : "まだ") + "</b></span></div>";
+        var mid = b.prop ? bizStatusLine(b, b.prop, "Ledger") + bizCardHtml(b.prop, "contracts.json", "Ledger")
+          : '<div class="idleview" style="padding:10px">Ledger が契約書の脚注を読んでいる…</div>';
+        return '<div class="biz-panel"><div class="llm-link">' + botBtn("live", 0, "#ffd97e") + "<span><b>Ledger</b>（" + esc(SUB_PERSONAS.biz.title) + "） — 「" + esc(SUB_PERSONAS.biz.catch) + "」</span></div>"
+          + stats + bizThrHtml("biz", b, "Ledger") + mid + (b.prop ? bizDecideRow("biz", b.prop) : "") + "</div>";
       }
 
       /* ================= シート2（フェーズ2＋3） =================
@@ -3260,10 +3653,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         S.mailAuto.forEach(function(a, k){ if (a) src.push("Keigo（メール自動化 " + MAIL_STEP_NAMES[k] + "）"); });
         S.resAuto.forEach(function(a, k){ if (a) src.push("Scout-9（調査自動化 " + RES_STEPS[k].k + "）"); });
         S.liveAuto.forEach(function(a, k){ if (a) src.push("Roadie（運営自動化 " + LIVE_TYPES[k].name + "）"); });
+        if (S.comm) S.comm.auto.forEach(function(a, k){ if (a) src.push("Echo（コミュニティ自動化 " + COMM_TYPES[k] + "）"); });
+        if (S.loc) S.loc.auto.forEach(function(a, k){ if (a) src.push("Atlas（ローカライズ自動化 " + LOC_TYPES[k] + "）"); });
+        if (S.biz) S.biz.auto.forEach(function(a, k){ if (a) src.push("Ledger（経営・契約自動化 " + BIZ_TYPES[k] + "）"); });
         return src;
       }
       function s2AutoRatio(){
-        var total = 4 + 4 + 4 + 3;
+        var total = 4 + 4 + 4 + 3 + 4 + 3 + 3;
         return s2AutoSources().length / total;
       }
       function s2AddTicket(kind, title, source, severity, extra){
@@ -3476,7 +3872,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         { id:"d9", label:"D9 ライセンス", sub:"台帳・時限爆弾", x:186, y:186 },
         { id:"d5", label:"D5 メール", sub:"Keigo", x:364, y:186 },
         { id:"d10", label:"D10 ストア量産", sub:"文面の量産", x:542, y:186 },
-        { id:"d7", label:"D7 ライブ運営", sub:"Roadie", x:720, y:186 },
+        { id:"d7", label:"D7 事業運営", sub:"Roadie／Echo／Atlas／Ledger", x:720, y:186 },
         { id:"ticket", label:"事故チケット", sub:"事後承認センター", x:542, y:266 }
       ];
       var FLOW_EDGES = [
@@ -4222,25 +4618,64 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         sheetKind = "live";
         var jam = liveJam();
         var nextAuto = S.liveAuto.indexOf(0);
-        var h = "<h2>📣 Roadie — ライブ運営のアップグレード</h2>"
-          + '<div class="sh-sub">運営の判断のうち3つは自動化できる。<b>価格改定だけは自動化できない</b> — 業務は、いつまでも完全には自動化しない。<br><b style="color:var(--gold)">価格帯は最上位（$28,000〜$70,000）</b> — 工程1〜4の強化とは桁が2つ違う、最終盤の買い物。</div>'
+        var h = "<h2>📣 DISPLAY 7 — 事業運営のアップグレード</h2>"
+          + '<div class="sh-sub">4事業それぞれに専用botと自動化のはしごがある。自動化はすべて<b>信頼度閾値方式</b>（閾値以上で自動承認、未満は判断待ち。自動承認でも共有の人日は消費する）。<b>価格改定だけは自動化できない</b> — 業務は、いつまでも完全には自動化しない。<br><b style="color:var(--gold)">価格帯は最上位（$28,000〜$70,000）</b> — 工程1〜4の強化とは桁が2つ違う、最終盤の買い物。</div>'
           + buyBannerHtml() + recoBannerHtml();
-        h += groupHead("自動化する — 運営判断", "Roadie が運営判断を代行する。販売中のゲームに効き続け、売上トーストの伸びが変わる");
+        h += groupHead("自動化する — 旧作運営（Roadie）", "Roadie が運営判断を代行する。販売中のゲームに効き続け、売上トーストの伸びが変わる");
         var names = ["アップデート判断の自動化","イベント判断の自動化","コミュニティ対応の自動化"];
         for (var k=0;k<3;k++){
           if (S.liveAuto[k]) h += upRow(names[k], "", "", "自動化済み", "✓", false, true, false);
           else h += upRow(names[k], "この運営判断を Roadie が代行する。", "", "自動化する", money(LIVE_AUTO_PRICES[k]), S.money >= buyPrice(LIVE_AUTO_PRICES[k]), false, true,
             { delta:"「" + LIVE_TYPES[k].name + "」の判断が自動化される", jam:jam && k === nextAuto, tier:tierChip(LIVE_AUTO_PRICES[k]), priceNum:LIVE_AUTO_PRICES[k] });
         }
+        /* コミュニティ運営（Echo） */
+        h += groupHead("自動化する — コミュニティ運営（Echo）", S.comm.owned ? "Echo がコミュニティの判断を代行する。コミュ温度は旧作運営と連動したまま維持される" : "未解放 — フォロワー " + COMM_UNLOCK_FOLLOWERS + " 人で解放（現在 " + S.followers + " 人）");
+        if (S.comm.owned){
+          for (var ck=0;ck<4;ck++){
+            if (S.comm.auto[ck]) h += upRow(COMM_AUTO_NAMES[ck], "", "", "自動化済み", "✓", false, true, false);
+            else h += upRow(COMM_AUTO_NAMES[ck], "この判断を Echo が代行する（信頼度が閾値以上の時だけ自動承認）。", "", "自動化する", money(COMM_AUTO_PRICES[ck]), S.money >= buyPrice(COMM_AUTO_PRICES[ck]), false, true,
+              { delta:"「" + COMM_TYPES[ck] + "」の判断が自動化される", tier:tierChip(COMM_AUTO_PRICES[ck]), priceNum:COMM_AUTO_PRICES[ck] });
+          }
+        } else h += upRow("コミュニティ運営の自動化", "事業そのものがまだ解放されていない。", "", "未解放", "—", false, false, false);
+        /* ローカライズ・移植（Atlas） */
+        h += groupHead("自動化する — ローカライズ・移植（Atlas）", S.loc.owned ? "Atlas が発注判断を代行する。ただし安い翻訳の自動承認は、誤訳リスクもそのまま通す" : "未解放 — 発売 " + LOC_UNLOCK_SHIPPED + " 本で解放（現在 " + S.shipped + " 本）");
+        if (S.loc.owned){
+          for (var lk=0;lk<3;lk++){
+            if (S.loc.auto[lk]) h += upRow(LOC_AUTO_NAMES[lk], "", "", "自動化済み", "✓", false, true, false);
+            else h += upRow(LOC_AUTO_NAMES[lk], "この判断を Atlas が代行する（信頼度が閾値以上の時だけ自動承認）。", "", "自動化する", money(LOC_AUTO_PRICES[lk]), S.money >= buyPrice(LOC_AUTO_PRICES[lk]), false, true,
+              { delta:"「" + LOC_TYPES[lk] + "」の判断が自動化される", tier:tierChip(LOC_AUTO_PRICES[lk]), priceNum:LOC_AUTO_PRICES[lk] });
+          }
+        } else h += upRow("ローカライズ・移植の自動化", "事業そのものがまだ解放されていない。", "", "未解放", "—", false, false, false);
+        /* 経営・契約（Ledger） */
+        h += groupHead("自動化する — 経営・契約（Ledger）", S.biz.owned ? "Ledger が契約判断を代行する。独占の自動承認は、宣伝の制限も一緒に受け入れることになる" : "未解放 — ヒット作（品質65以上）か契約オファーの到着で解放");
+        if (S.biz.owned){
+          for (var bk=0;bk<3;bk++){
+            if (S.biz.auto[bk]) h += upRow(BIZ_AUTO_NAMES[bk], "", "", "自動化済み", "✓", false, true, false);
+            else h += upRow(BIZ_AUTO_NAMES[bk], "この判断を Ledger が代行する（信頼度が閾値以上の時だけ自動承認）。", "", "自動化する", money(BIZ_AUTO_PRICES[bk]), S.money >= buyPrice(BIZ_AUTO_PRICES[bk]), false, true,
+              { delta:"「" + BIZ_TYPES[bk] + "」の判断が自動化される", tier:tierChip(BIZ_AUTO_PRICES[bk]), priceNum:BIZ_AUTO_PRICES[bk] });
+          }
+        } else h += upRow("経営・契約の自動化", "事業そのものがまだ解放されていない。", "", "未解放", "—", false, false, false);
         h += groupHead("判断を楽にする — 人間に残る仕事", "自動化できないものは、楽にもならない。それがこの仕事の最後の砦");
         h += upRow("価格改定の自動化", "これは売れない。値付けは最後まで人間の仕事。", "", "自動化不可", "—", false, false, false);
         h += '<button type="button" class="sh-close" data-close>閉じる</button>';
         openSheet(h);
-        var btns = $("sheet").querySelectorAll("[data-buybtn]");
+        var btns = $("sheet").querySelectorAll("[data-buybtn]"), bi = 0, bb2;
         for (var j=0;j<3;j++){
-          var b = btns[j]; if (!b || S.liveAuto[j]) continue;
-          if (!b.disabled) (function(jj){ b.addEventListener("click", function(){ S.money -= buyPrice(LIVE_AUTO_PRICES[jj]); S.liveAuto[jj] = 1; log("ライブ運営の「" + LIVE_TYPES[jj].name + "」を自動化。", "gold"); bought(names[jj], "「" + LIVE_TYPES[jj].name + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(j);
+          bb2 = btns[bi++]; if (!bb2 || S.liveAuto[j] || bb2.disabled) continue;
+          (function(jj, el){ el.addEventListener("click", function(){ S.money -= buyPrice(LIVE_AUTO_PRICES[jj]); S.liveAuto[jj] = 1; log("ライブ運営の「" + LIVE_TYPES[jj].name + "」を自動化。", "gold"); bought(names[jj], "「" + LIVE_TYPES[jj].name + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(j, bb2);
         }
+        if (S.comm.owned){ for (var cj=0;cj<4;cj++){
+          bb2 = btns[bi++]; if (!bb2 || S.comm.auto[cj] || bb2.disabled) continue;
+          (function(jj, el){ el.addEventListener("click", function(){ S.money -= buyPrice(COMM_AUTO_PRICES[jj]); S.comm.auto[jj] = 1; log("コミュニティ運営の「" + COMM_TYPES[jj] + "」を自動化。", "gold"); bought(COMM_AUTO_NAMES[jj], "「" + COMM_TYPES[jj] + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(cj, bb2);
+        } } else bi += 1;
+        if (S.loc.owned){ for (var lj=0;lj<3;lj++){
+          bb2 = btns[bi++]; if (!bb2 || S.loc.auto[lj] || bb2.disabled) continue;
+          (function(jj, el){ el.addEventListener("click", function(){ S.money -= buyPrice(LOC_AUTO_PRICES[jj]); S.loc.auto[jj] = 1; log("ローカライズ・移植の「" + LOC_TYPES[jj] + "」を自動化。", "gold"); bought(LOC_AUTO_NAMES[jj], "「" + LOC_TYPES[jj] + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(lj, bb2);
+        } } else bi += 1;
+        if (S.biz.owned){ for (var bj=0;bj<3;bj++){
+          bb2 = btns[bi++]; if (!bb2 || S.biz.auto[bj] || bb2.disabled) continue;
+          (function(jj, el){ el.addEventListener("click", function(){ S.money -= buyPrice(BIZ_AUTO_PRICES[jj]); S.biz.auto[jj] = 1; log("経営・契約の「" + BIZ_TYPES[jj] + "」を自動化。", "gold"); bought(BIZ_AUTO_NAMES[jj], "「" + BIZ_TYPES[jj] + "」の判断が自動化", "live", 0); afterBuy(-1); }); })(bj, bb2);
+        } } else bi += 1;
         bindClose();
       }
       function bindClose(){
@@ -4604,6 +5039,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         else if (kind === "mail") mailDecide(dir);
         else if (kind === "research") resDecide(dir);
         else if (kind === "live") liveDecide(dir);
+        else if (kind === "comm") commDecide(dir);
+        else if (kind === "loc") locDecide(dir);
+        else if (kind === "biz") bizDecide(dir);
       }
       document.addEventListener("click", function(e){
         var up = e.target.closest ? e.target.closest("[data-upgrade]") : null;
@@ -4649,6 +5087,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (S.product && S.stages[S.product.stage].mode === "decide") decide(S.product.stage, dir, false);
         else if (S.mailCur && S.mailProp) mailDecide(dir);
         else if (S.res && S.res.prop) resDecide(dir);
+        else if (S.bizTab === "comm" && S.comm && S.comm.prop) commDecide(dir);
+        else if (S.bizTab === "loc" && S.loc && S.loc.prop) locDecide(dir);
+        else if (S.bizTab === "biz" && S.biz && S.biz.prop) bizDecide(dir);
         else if (S.liveProp) liveDecide(dir);
         e.preventDefault();
       });
@@ -4810,6 +5251,18 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             else if (now >= S.liveAutoAt){ S.liveAutoAt = 0; liveDecide(1); }
           }
         }
+        /* D7 事業運営（完全版）： 新規3事業の解放チェック・提案生成・閾値自動化。
+           旧作運営と同じ作法 — 自動承認でも共有の人日を消費し、人日が尽きたら自動処理も止まる */
+        if (S.liveOwned && checkBizUnlocks()) renderLive();
+        [["comm", genCommProp, commDecide], ["loc", genLocProp, locDecide], ["biz", genBizProp, bizDecide]].forEach(function(cfg){
+          var bb = S[cfg[0]];
+          if (!bb || !bb.owned) return;
+          if (!bb.prop && bb.workEnd && now >= bb.workEnd){ bb.workEnd = 0; cfg[1](); }
+          if (bb.prop && bb.auto[bb.prop.autoIdx] && (bb.prop.conf || 0) >= bb.threshold && S.liveManDays >= 1){
+            if (!bb.autoAt) bb.autoAt = now + 500;
+            else if (now >= bb.autoAt){ bb.autoAt = 0; cfg[2](1, true); }
+          }
+        });
         /* day cycle: 1 day = 2s */
         if (now - lastDay >= 2000){
           lastDay = now;
@@ -4887,6 +5340,13 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             S.liveState.temp = clamp(S.liveState.temp + (50 - S.liveState.temp) * 0.05, 0, 100);
             S.liveState.buzz = clamp(S.liveState.buzz - 1, 0, 100);
             renderLive();
+          }
+          /* ローカライズの誤訳リスク判定： 潜伏していた誤訳が D8 側のクレームと地雷キューに現れる */
+          if (S.liveOwned) locProcessPending();
+          /* 独占契約の残り期間： 明けたら宣伝プランの制限が解ける */
+          if (S.biz && S.biz.exclusiveDays > 0){
+            S.biz.exclusiveDays--;
+            if (S.biz.exclusiveDays === 0) log("独占期間が明けた — 宣伝プランの制限が解除された。", "good");
           }
           /* mail arrivals — 届きすぎ対策： 確率を約1/3に落とし、間引き日を入れる */
           S.mailCooldown = Math.max(0, (S.mailCooldown||0) - 1);
