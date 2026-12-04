@@ -309,6 +309,7 @@ font-size:11.5px; line-height:1.5; width:100%;
 }
 .mail-item.mi-sub{ color:var(--ink); font-weight:700; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .mail-item.sel{ border-color:var(--gold); background:var(--panel2);}
+.mail-item.held{ border-color:var(--red); background:#1a0d12;}
 .mail-item.mi-tag{ font-size:10.5px; border:1px solid var(--line2); border-radius:3px; padding:0 4px; margin-right:4px; color:var(--ink3);}
 /* mail-main は枠内で完結させる：中身が増えても判断ボタンが押し出されないよう、
    本文と提案カード側が縮み、ボタン行は下端に残る */
@@ -411,8 +412,13 @@ background:var(--panel2); color:var(--ink2); font-size:11px; font-weight:700;
 /* ===== sheets ===== */
 #sheetWrap{
 position:fixed; inset:0; background:rgba(2,4,7,.72); display:flex; align-items:center; justify-content:center;
-padding:14px; z-index:50;
+padding:14px; z-index:70;
 }
+/* 事業の合間（R-UI-6）： 合間ではトップバーをシートより前面に出し、
+   「新規事業を始める」「M&A」ボタンをどのパネルにも覆わせない。
+   レシート／結果発表パネルは合間の間は出さない（開いていたら隠れる） */
+body.is-between #topbar{ position:relative; z-index:90;}
+body.is-between #receiptWrap, body.is-between #reportWrap{ display:none !important;}
 #sheetWrap[hidden]{ display:none;}
 #sheet{
 width:min(760px,100%); max-height:88dvh; overflow-y:auto; background:var(--panel); border:2px solid var(--line2);
@@ -535,6 +541,8 @@ color:var(--gold-ink); font-weight:800; font-size:15.5px; margin-top:12px; line-
 .ma-big small{ display:block; font-size:11px; font-weight:700;}
 .ma-big.armed{ background:var(--red); border-color:var(--red); color:#fff;}
 .ma-big.start{ background:var(--green); border-color:var(--green); color:#07271a;}
+/* 合間の開始ボタンはシート内でも常に押せるよう、下端に張り付く */
+.ma-big.start{ position:sticky; bottom:0; z-index:6; box-shadow:0 -8px 20px rgba(0,0,0,.5);}
 /* 事業の合間（売却済み・新規事業未開始）のバナー */
 .ma-between{
 border:2px solid var(--gold); background:#171106; border-radius:8px; padding:12px 14px; margin-bottom:12px;
@@ -838,7 +846,7 @@ body{ overflow:auto;}
 <main id="desk2" hidden>
 <section class="quad" id="quad-flow">
 <div class="quad-head"><b>フローマップ</b> Flow Map — 伝播の地図
-<span class="qh-r">ノードを選ぶと、その下流だけが浮かび上がる</span>
+<span class="qh-r">所持 <b id="flowPt" data-flow-pt>0</b> pt — ノードを選ぶと、その下流だけが浮かび上がる</span>
 </div>
 <div class="quad-body">
 <div id="flowMap"></div>
@@ -2477,6 +2485,16 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       }
       function openMail(m){
         mailExpanded = true; /* 一覧から開いたら必ずフル表示で判断できる状態にする */
+        if (m && m.held && m.heldProp){
+          /* 保留メールを開き直す： 保留した時点の振り分け案をそのまま復元し、
+             自動処理には渡さず（mailHold）、人間の判断（受け入れる／分類し直す）を待つ */
+          S.mailCur = m; S.mailStep = m.heldStep || 0; S.mailProp = m.heldProp; S.mailPropStep = S.mailStep;
+          S.mailRethink = (m.heldRethink != null ? m.heldRethink : 2);
+          if (m.heldMatch != null) S.mailMatch = m.heldMatch;
+          S.mailHold = true; S.mailAutoAt = 0;
+          renderMail();
+          return;
+        }
         S.mailCur = m; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2; S.mailHold = false;
         genMailProp();
         renderMail();
@@ -2585,14 +2603,21 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function mailDecide(dir, byAuto){
         var m = S.mailCur, pr = S.mailProp;
         if (!m || !pr) return;
-        if (!byAuto) S.mailHold = false;
+        if (!byAuto){ S.mailHold = false; if (m.held){ m.held = false; m.heldProp = null; } /* 人間が判断したら、そのメールの保留は解除され通常処理に戻る */ }
         S.decisions++;
         if (S.mailStep === 0){
           if (dir > 0){
             if (byAuto && pr.cls === "spam" && m.id !== "spam"){
-              /* 安全弁： 自動処理では大事なメールを捨てない。開いたまま保留し、人間の判断を待つ */
-              S.mailHold = true; S.mailAutoAt = 0; mailExpanded = true;
-              log("自動振り分けが大事なメールを迷惑メールと判定したため、自動で捨てずに保留した（あなたの判断待ち）。", "bad");
+              /* 安全弁（メール単位の保留）： 自動処理では大事なメールを捨てない。
+                 保留はこのメールだけのものにする： 保留時点の案をメール自身に保存して
+                 受信箱の先頭に残し、処理枠（mailCur）は手放す。自動処理は保留メールを
+                 飛ばして後続のメールを処理し続ける（全体は止めない） */
+              m.held = true; m.heldProp = pr; m.heldStep = S.mailStep; m.heldRethink = S.mailRethink; m.heldMatch = S.mailMatch;
+              var hIdx = S.mailQueue.indexOf(m);
+              if (hIdx > 0){ S.mailQueue.splice(hIdx, 1); S.mailQueue.unshift(m); }
+              S.mailCur = null; S.mailProp = null; S.mailStep = 0; S.mailPropStep = -1; S.mailHold = false; S.mailAutoAt = 0;
+              mailExpanded = true;
+              log("自動振り分けが大事なメールを迷惑メールと判定したため、そのメールだけを自動で捨てずに保留した（あなたの判断待ち）。後続のメールは自動処理を続ける。", "bad");
               toast("重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）", "bad");
               renderMail(); renderTop();
               return;
@@ -2673,7 +2698,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + "解禁条件： 工程1〜4の自動判断Lv1（現在 " + autoN + " / 4）";
         }
         var cur = S.mailCur ? '<div class="ms-line">処理中： 『' + esc(S.mailCur.subject) + "』 — " + MAIL_STEP_NAMES[S.mailStep] + "（" + (S.mailStep+1) + " / 4）" + (S.mailOwned && S.mailAuto[S.mailStep] ? ' <b style="color:#7ee2a8">· Keigoが自動処理中</b>' : " · あなたの判断待ち") + "</div>" : "";
-        if (S.mailHold && S.mailCur) cur += '<div class="ms-line warn">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）</div>';
+        S.mailQueue.filter(function(x){ return x.held; }).forEach(function(hm){ cur += '<div class="ms-line warn">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）： 『' + esc(hm.subject) + '』</div>'; });
+        if (S.mailHold && S.mailCur && !S.mailCur.held) cur += '<div class="ms-line warn">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）</div>';
         var warn = n >= 8 ? '<div class="ms-line warn">受信箱が満杯 — 罰より先に、1件ごとの送信特典（フォロワー+7／評判+1）が溜まっている</div>'
           : n >= 5 ? '<div class="ms-line amber">未処理が溜まってきた。捌くほどフォロワーと評判が積み上がる。</div>' : "";
         if (S.missedBonus > 0) warn += '<div class="ms-line amber">見逃した特典： ' + S.missedBonus + ' 件分（フォロワー約 +' + (S.missedBonus*7) + ' ／ 評判 +' + S.missedBonus + ' 相当）— 罰ではなく、捌けば得られた分</div>';
@@ -2708,8 +2734,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           return;
         }
         var list = S.mailQueue.map(function(m){
-          var sel = S.mailCur === m ? " sel" : "";
-          return '<button type="button" class="mail-item' + sel + '" data-mail="' + S.mailQueue.indexOf(m) + '"><span class="mi-tag">' + esc(m.tag) + '</span><span class="mi-sub">' + esc(m.subject) + "</span><br>" + esc(m.from) + " · Day " + m.day + "</button>";
+          var sel = (S.mailCur === m ? " sel" : "") + (m.held ? " held" : "");
+          return '<button type="button" class="mail-item' + sel + '" data-mail="' + S.mailQueue.indexOf(m) + '"><span class="mi-tag">' + esc(m.tag) + '</span><span class="mi-sub">' + esc(m.subject) + "</span><br>" + esc(m.from) + " · Day " + m.day + (m.held ? '<br><span style="color:var(--red);font-weight:700">重要そうなメール — 自動で捨てずに保留中（あなたの判断待ち）</span>' : "") + "</button>";
         }).join("");
         if (!list) list = '<div class="mail-empty">受信トレイは空。<br>ゲームが売れるほどメールは増える。</div>';
         var main = "";
@@ -4110,6 +4136,19 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (s.indexOf("CI") >= 0) return "ci";
         return "ticket";
       }
+      /* 所持pt表示の唯一の更新経路（2026-12-04 残件修正）：
+         ページ内の全ての所持pt表示要素（[data-flow-pt]： 見出し #flowPt／フローパネル内／
+         チケット見出し／シート2購入ボタン内）を querySelectorAll で一括して現在の META.pt に
+         書き換える。ptが変わるたび（renderTop経由）にも、フローマップを開く・再描画する
+         たび（renderFlowMap／renderSheet2経由）にも、表示を書くのは必ずこの関数だけ。
+         個別要素への直接書き込み（旧 #flowPt 専用行など）は廃止し、ここに統一した */
+      function syncFlowPt(){
+        var v = String(META.pt);
+        var els = document.querySelectorAll("[data-flow-pt]");
+        for (var i=0;i<els.length;i++) els[i].textContent = v;
+        window.__a001FlowPt = META.pt;
+        return els.length;
+      }
       function flowPanelHtml(){
         var pt = META.pt;
         if (flowEdgeSel){
@@ -4118,7 +4157,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           var h = "<span><b>線： " + esc(flowNodePos(p[0]).label) + " → " + esc(flowNodePos(p[1]).label) + "</b> ／ 伝播率 <span class='fp-rate'>×" + flowMult(p[0], p[1]).toFixed(2) + "</span></span>"
             + "<span>" + esc(FLOW_EDGE_EFF[flowEdgeSel] || "この線を通る事故の伝播が下がる") + "</span>";
           if (has) h += '<button type="button" class="mini-btn" data-fv="remove">検証LLMを撤去（' + VERIFY_REFUND + 'pt返金）</button>';
-          else h += '<button type="button" class="mini-btn gold" data-fv="insert" ' + (pt >= VERIFY_PRICE ? "" : "disabled") + ">検証LLMを差し込む — " + VERIFY_PRICE + "pt（所持 " + pt + "pt）</button>";
+          else h += '<button type="button" class="mini-btn gold" data-fv="insert" ' + (pt >= VERIFY_PRICE ? "" : "disabled") + ">検証LLMを差し込む — " + VERIFY_PRICE + "pt（所持 <b data-flow-pt>" + pt + "</b>pt）</button>";
           h += '<button type="button" class="mini-btn" data-fv="clear">選択を外す</button>';
           return h;
         }
@@ -4135,6 +4174,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           } else {
             h2 += "<span>このノードに自動承認の閾値は無い（線を選ぶと検証LLMを差し込める）</span>";
           }
+          h2 += "<span>所持 <b data-flow-pt>" + pt + "</b> pt</span>";
           if (flowSel === "d10"){
             var via = !!(META.flow && META.flow.d10Via);
             h2 += "<span>公開経路： <b>" + (via ? "D8チェック経由" : "直接公開") + "</b>"
@@ -4147,9 +4187,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           return h2;
         }
         return "<span><b>フロー管理</b> — 線を選ぶと検証LLMを差し込める（1線に1つ／" + VERIFY_PRICE + "pt／伝播率 ×" + VERIFY_MULT.toFixed(2) + "）。ノードを選ぶと閾値と経路を調整できる。</span>"
-          + "<span>検証中 <b>" + flowVerifiedCount() + "</b> 線 ／ 所持 <b>" + pt + "</b> pt</span>";
+          + "<span>検証中 <b>" + flowVerifiedCount() + "</b> 線 ／ 所持 <b data-flow-pt>" + pt + "</b> pt</span>";
       }
       function renderFlowMap(){
+        syncFlowPt(); /* 早期リターン時でも、既存の所持pt表示は実値に揃えてから始める */
         var box = $("flowMap"); if (!box || !S || !S.s2) return;
         var counts = {};
         s2OpenTickets().forEach(function(t){ var n = ticketNodeOf(t); counts[n] = (counts[n] || 0) + 1; });
@@ -4204,6 +4245,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         h += "</svg>";
         h += '<div class="flow-panel">' + flowPanelHtml() + "</div>";
         box.innerHTML = h;
+        syncFlowPt(); /* innerHTML再構築で生まれた新しいパネル内表示も含め、全要素を実値で統一する（構築時の埋め込み値に依存しない） */
         box.querySelectorAll("[data-flow-node]").forEach(function(g){
           g.addEventListener("mouseover", function(){ var id = this.getAttribute("data-flow-node"); if (flowSel !== id){ flowSel = id; flowEdgeSel = null; renderFlowMap(); } });
           g.addEventListener("click", function(){ var id = this.getAttribute("data-flow-node"); flowSel = (flowSel === id) ? null : id; flowEdgeSel = null; renderFlowMap(); });
@@ -4246,11 +4288,12 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function renderSheet2Locked(){
         renderFlowMap();
         $("ticketBody").innerHTML = '<div class="nosignal"><div class="ns-big">??? — NO SIGNAL</div><div class="ns-cond">シート2は DISPLAY 8「声の管理室」の購入で解放される。購入はレリックポイントのみ（仮置き 250pt）。M&A画面の「シート2拡張」か、下のボタンから。</div>'
-          + '<button type="button" class="buy-big" data-buy-s2="d8" ' + (META.pt >= S2_PRICES.d8 ? "" : "disabled") + '>DISPLAY 8 を購入 — ' + S2_PRICES.d8 + ' pt（所持 ' + META.pt + ' pt）</button></div>';
+          + '<button type="button" class="buy-big" data-buy-s2="d8" ' + (META.pt >= S2_PRICES.d8 ? "" : "disabled") + '>DISPLAY 8 を購入 — ' + S2_PRICES.d8 + ' pt（所持 <b data-flow-pt>' + META.pt + '</b> pt）</button></div>';
         ["d8Body","d9Body","d10Body"].forEach(function(id){ var e = $(id); if (e) e.innerHTML = '<div class="nosignal"><div class="ns-big">???</div></div>'; });
         var b = $("ticketBody").querySelector("[data-buy-s2]");
         if (b) b.addEventListener("click", function(){ buyS2("d8"); });
         updateTicketBadge();
+        syncFlowPt(); /* ロック状態で開いた時も、購入ボタン内の所持ptまで含めて実値で統一する */
       }
       function buyS2(key){
         if (META.s2[key]) return;
@@ -4511,7 +4554,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var tb = "";
         tb += '<div class="s2-stat">'
           + '<span class="live-stat">AP <b>' + z.ap + "</b> / 24（期間ごとに +10）</span>"
-          + '<span class="live-stat">所持pt <b>' + META.pt + "</b></span>"
+          + '<span class="live-stat">所持pt <b data-flow-pt>' + META.pt + "</b></span>"
           + '<span class="live-stat">未処理 <b>' + open.length + "</b> 件</span>"
           + '<span class="live-stat">炎上 <b>' + z.flared + "</b> 回（被害上限 -35%）</span></div>"
           + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
@@ -4566,7 +4609,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var d9q = $("quad-d9");
         if (!META.s2.d9){
           d9q.classList.add("locked");
-          $("d9Body").innerHTML = '<div class="nosignal"><div class="ns-big">DISPLAY 9 — NO SIGNAL</div><div class="ns-cond">素材ライセンス確認。購入はレリックポイントのみ（仮置き 400pt）。</div><button type="button" class="buy-big" data-buy-s2="d9" ' + (META.pt >= S2_PRICES.d9 ? "" : "disabled") + '>DISPLAY 9 を購入 — ' + S2_PRICES.d9 + ' pt（所持 ' + META.pt + ' pt）</button></div>';
+          $("d9Body").innerHTML = '<div class="nosignal"><div class="ns-big">DISPLAY 9 — NO SIGNAL</div><div class="ns-cond">素材ライセンス確認。購入はレリックポイントのみ（仮置き 400pt）。</div><button type="button" class="buy-big" data-buy-s2="d9" ' + (META.pt >= S2_PRICES.d9 ? "" : "disabled") + '>DISPLAY 9 を購入 — ' + S2_PRICES.d9 + ' pt（所持 <b data-flow-pt>' + META.pt + '</b> pt）</button></div>';
         } else {
           d9q.classList.remove("locked");
           var d9 = "";
@@ -4592,7 +4635,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var d10q = $("quad-d10");
         if (!META.s2.d10){
           d10q.classList.add("locked");
-          $("d10Body").innerHTML = '<div class="nosignal"><div class="ns-big">DISPLAY 10 — NO SIGNAL</div><div class="ns-cond">ストアページ＆広告量産。購入はレリックポイントのみ（仮置き 600pt）。</div><button type="button" class="buy-big" data-buy-s2="d10" ' + (META.pt >= S2_PRICES.d10 ? "" : "disabled") + '>DISPLAY 10 を購入 — ' + S2_PRICES.d10 + ' pt（所持 ' + META.pt + ' pt）</button></div>';
+          $("d10Body").innerHTML = '<div class="nosignal"><div class="ns-big">DISPLAY 10 — NO SIGNAL</div><div class="ns-cond">ストアページ＆広告量産。購入はレリックポイントのみ（仮置き 600pt）。</div><button type="button" class="buy-big" data-buy-s2="d10" ' + (META.pt >= S2_PRICES.d10 ? "" : "disabled") + '>DISPLAY 10 を購入 — ' + S2_PRICES.d10 + ' pt（所持 <b data-flow-pt>' + META.pt + '</b> pt）</button></div>';
         } else {
           d10q.classList.remove("locked");
           var d10h = $("d10Hint"); if (d10h) d10h.textContent = "返金率 " + z.refundRate + "%";
@@ -4614,6 +4657,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         bindSheet2();
         updateTicketBadge();
+        syncFlowPt(); /* シート2を開いた・描き直した最後に、全ての所持pt表示を実値で統一する */
       }
       function bindSheet2(){
         var root = $("desk2"); if (!root) return;
@@ -4993,6 +5037,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function startNewRun(){
         if (!maBetween) return;
         maBetween = null;
+        if (document.body) document.body.classList.remove("is-between");
         closeSheet();
         resetRun();
         logLines = [];
@@ -5065,6 +5110,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function openMA(){
         sheetKind = "ma"; maArmed = false;
         var between = !!maBetween;
+        /* 合間では覆いになるパネル（レシート／結果発表）を消し、トップバーを前面化する（R-UI-6） */
+        if (document.body) document.body.classList.toggle("is-between", between);
+        if (between){ try{ hideReceipt(); }catch(e){} try{ hideReport(); }catch(e){} }
         var pt = between ? 0 : maPoints();
         var avgInc = avgIncomePerGame(), nxtP = nextPurchasePrice();
         var ratioTxt = (avgInc > 0 && nxtP > 0) ? "1本あたり収入 " + money(avgInc) + " ／ 次の購入 " + money(nxtP) + "（約" + (nxtP/avgInc).toFixed(1) + "本分）" + (nxtP > avgInc*8 ? " — <b>8倍超： ここが転生の提示地点</b>" : "") : "最初の1本を出荷すると、売却額と「次の購入まで何本か」がここに出る";
@@ -5077,7 +5125,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + '<span><span class="mb-k">所持pt（このptで下のレリックが買える）</span><br><span class="mb-pt">' + META.pt + ' pt</span></span></div>'
             + ((maBetween.newly.length || maBetween.slotNewly) ? '<br>金枠のものは<b>今回のptで買えるようになった</b>もの。買って装備すれば、そのまま次の事業に効く。' : '<br>今回のptで新しく買えるようになったものはない。購入・装備を整えてから始めよう。')
             + "</div>"
-            + '<div class="sh-sub">レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大6／呪物枠1）。装備は下の「新規事業を始める」を押した瞬間に固定される。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。</div>';
+            + '<div class="sh-sub">レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大6／呪物枠1）。装備は下の「新規事業を始める」を押した瞬間に固定される。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。</div>'
+            + '<button type="button" class="ma-big start" id="maStartTop">🚀 新規事業を始める<small>買い物が済んだらここから（シート下端にも同じボタンがある）</small></button>';
         } else {
           h = "<h2>🏢 M&amp;A — 事業を売却して、新規事業を始める</h2>"
           + '<div class="sh-sub">会社を売り払うと「事業の合間」に入り、得た<b>買収pt</b>で「置き土産（レリック）」を買ってから新規事業を始める。レリックは<b>購入＝所有</b>、<b>装備したものだけが次の事業から効く</b>（人格枠1／装備枠 最大6／呪物枠1）。同じレリックを繰り返し装備すると<b>熟練度</b>が上がり、3回でランクII、8回でIII（数値効果 +50%／+100%）。<br>売却額とレリック獲得数は<b>常時トップバーに表示</b>されている。最初の転生の自然な着地点は <b>DISPLAY 5 の自動化が揃う頃</b> — 次の購入価格が1本の収入の8倍を超えたら、ここで売ると次の周回が変わる。<br>' + ratioTxt + (nextRelic ? '<br>売ると次の周回で変わること（次に買えるレリック）： <b>' + esc(nextRelic.name) + "</b> — " + esc(nextRelic.eff) : "") + "</div>"
@@ -5235,6 +5284,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         });
         var ms = $("maStart");
         if (ms) ms.addEventListener("click", startNewRun);
+        var msT = $("maStartTop");
+        if (msT) msT.addEventListener("click", startNewRun);
         bindClose();
       }
       function openHelp(){
@@ -5309,11 +5360,25 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           if (bbOnNow) bbEl.innerHTML = "🖤 <b>黒箱の心臓</b> — 判断材料の数字（的中率・リスク%・一致度%など）はSLOP文に覆われて<b>表示されていない</b>。提案は文章の空気だけで判断すること（自動判断は実質Lv2相当／作業速度 ×1.5）。";
         }
         updateTicketBadge();
+        /* 事業の合間の覆い対策（R-UI-6）： 合間フラグを body にも写し、CSSでトップバーを前面化する */
+        if (document.body) document.body.classList.toggle("is-between", !!maBetween);
+        /* フローマップの所持ptは常に実際の META.pt と一致させる（唯一の更新経路 syncFlowPt）：
+           全ての所持pt表示要素を一括で書き換え、値が変わっていたらマップ自体も描き直す
+           （開いていない時でも DOM を最新に保つので、開いた瞬間に古い 0pt が残らない）。
+           変化判定は syncFlowPt がキャッシュを上書きする前に読む */
+        var flowPtChanged = window.__a001FlowPt !== META.pt;
+        syncFlowPt();
+        if (flowPtChanged){
+          var fbox = $("flowMap");
+          if (fbox && fbox.innerHTML && typeof renderFlowMap === "function") renderFlowMap();
+        }
       }
       function renderAll(){
         renderTop(); renderPipe(); renderMail(); renderResearch(); renderLive();
         syncGateNotice();
         if (currentSheet === 2 && META.s2.d8) renderSheet2();
+        else if (currentSheet === 2) renderSheet2Locked();
+        else if ($("flowMap")) renderFlowMap(); /* シート1表示中でもフローマップの所持pt等を最新に保つ */
         applyBlackboxMask();
       }
 
@@ -5508,8 +5573,10 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         /* mail auto-open: 自動化を買ったら Keigo が受信箱から次のメールを自分で開く。
            以前はプレイヤーが手で開いたメールしか自動処理されず、キューは溜まる一方だった */
         if (S.mailOwned && S.mailAuto[0] && !S.mailCur && S.mailQueue.length){
-          S.mailCur = S.mailQueue[0]; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2;
-          genMailProp();
+          /* 保留メールは飛ばす： 先頭が保留中でも、後続のメールを自動で開いて処理し続ける */
+          var nextMail = null;
+          for (var mq=0; mq<S.mailQueue.length; mq++){ if (!S.mailQueue[mq].held){ nextMail = S.mailQueue[mq]; break; } }
+          if (nextMail){ S.mailCur = nextMail; S.mailStep = 0; S.mailPropStep = -1; S.mailRethink = 2; S.mailHold = false; genMailProp(); }
         }
         /* mail auto steps — 自動化を買った瞬間に開いていたメールにも効くよう、タイマ未セットならその場で仕掛ける */
         if (S.mailCur && S.mailProp && S.mailOwned && S.mailAuto[S.mailStep] && !S.mailHold){
@@ -5731,7 +5798,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         d9GenProp: d9GenProp, d9Accept: d9Accept, d10GenProp: d10GenProp, d10Accept: d10Accept,
         makeGateNotice: makeGateNotice, disputeReceipt: disputeReceipt, showReceipt: showReceipt,
         makeSlop: makeSlop, rotateWorld: rotateWorld, speedMult: speedMult, buyPrice: buyPrice,
-        genMail: genMail, openMA: openMA, maPoints: maPoints,
+        genMail: genMail, openMail: openMail, mailDecide: mailDecide, renderMail: renderMail, openMA: openMA, maPoints: maPoints,
         /* レベルデザイン見直し（2026-12-03）の検証用 */
         decide: decide, startProduct: startProduct, genProposal: genProposal, shipGame: shipGame,
         finishWork: finishWork, startWork: startWork, toggleEquip: toggleEquip, startNewRun: startNewRun,
@@ -5739,7 +5806,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         clearGateNotice: clearGateNotice, renderGateNotice: renderGateNotice,
         maskTextNodes: maskTextNodes, applyBlackboxMask: applyBlackboxMask,
         gearSlotsMax: gearSlotsMax, effAutoLv: effAutoLv, workTimeMult: workTimeMult, totalSalesMult: totalSalesMult,
-        flowDownstream: flowDownstream, ticketNodeOf: ticketNodeOf, renderFlowMap: renderFlowMap,
+        flowDownstream: flowDownstream, ticketNodeOf: ticketNodeOf, renderFlowMap: renderFlowMap, syncFlowPt: syncFlowPt, renderTop: renderTop,
         /* フロー管理（2026-12-04）の検証用 */
         flowMult: flowMult, flowHasVerify: flowHasVerify, flowBuyVerify: flowBuyVerify,
         flowRemoveVerify: flowRemoveVerify, flowSetRoute: flowSetRoute,
