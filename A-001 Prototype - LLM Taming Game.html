@@ -714,6 +714,24 @@ background:var(--panel); color:var(--ink2); font-weight:800; font-size:13px;
 .flow-badge circle{ fill:var(--red); stroke:#0a0d12; stroke-width:1.5;}
 .flow-badge text{ fill:#fff; font-size:10px; font-weight:800; text-anchor:middle;}
 .flow-note{ font-size:11px; color:var(--ink3); line-height:1.6; margin-top:4px;}
+.flow-edge-hit{ stroke:transparent; stroke-width:15; fill:none; cursor:pointer; pointer-events:stroke;}
+.flow-edge.sel{ stroke:var(--cyan); stroke-width:2.6;}
+.flow-vnode{ cursor:pointer;}
+.flow-vnode circle{ fill:#0b2b26; stroke:var(--teal); stroke-width:1.6;}
+.flow-vnode text{ fill:var(--teal); font-size:8.5px; font-weight:800; text-anchor:middle;}
+.flow-vnode.sel circle{ stroke:var(--cyan); stroke-width:2.4;}
+.flow-vnode.dim{ opacity:.3;}
+.flow-route{ stroke:var(--gold); stroke-width:2; fill:none; stroke-dasharray:6 4; marker-end:url(#flowArrow);}
+.flow-route.dim{ opacity:.18;}
+.flow-route-label{ fill:var(--gold); font-size:9.5px; font-weight:700;}
+.flow-panel{
+margin-top:6px; border:1px solid var(--line2); border-radius:6px; background:var(--panel3);
+padding:7px 10px; font-size:11.5px; line-height:1.65; color:var(--ink2);
+display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.flow-panel b{ color:var(--ink);}
+.flow-panel .fp-rate{ color:var(--teal); font-weight:800;}
+.flow-panel .mini-btn{ min-height:32px;}
 /* 王冠（恒常購入） */
 .relic.crowncard{ border-color:var(--gold); background:#171106;}
 @media (max-width:900px){ #desk2Grid{ grid-template-columns:1fr; grid-template-rows:none;} }
@@ -824,7 +842,7 @@ body{ overflow:auto;}
 </div>
 <div class="quad-body">
 <div id="flowMap"></div>
-<div class="flow-note">線＝伝播の経路。事故チケットは発生源のノードに件数バッジで付く。配線の編集はできない（見る・辿るだけ）。</div>
+<div class="flow-note">線＝伝播の経路。事故チケットは発生源のノードに件数バッジで付く。<b style="color:var(--teal)">フロー管理：</b> 線を選ぶと検証LLMを差し込める（伝播率 ×0.40）／ノードを選ぶと閾値の再調整と、D10の公開経路の組み替えができる。</div>
 </div>
 </section>
 <div id="desk2Grid">
@@ -1126,7 +1144,10 @@ resHits:{}, manualHist:{}, oathStage:0, shuffleOn:false, shuffleOrder:null,
 /* フェーズ2＋3で追加： シート2拡張（D8/D9/D10・CI）の所有、測定不能カウンタ、M&A買い手と次事業シード */
 s2:{ d8:false, d9:false, d10:false, ci:false }, measCount:0, buyerIdx:0, seedMoney:0, seedFans:0,
 /* レベルデザイン見直し（2026-12-03）： 王冠は装備枠を消費しない1回限りの恒常購入 */
-crown:false };
+crown:false,
+/* フロー管理（2026-12-04）： シート2フローマップの配線編集。検証LLMの差し込み（線キー "from>to"）と
+   D10の公開経路（false=直接公開／true=D8チェック経由）。ptで買う恒常インフラなので META に置く */
+flow:{ verify:{}, d10Via:false } };
 /* シート2拡張の価格（すべてレリックポイントのみ・仮置き） */
 var S2_PRICES = { d8:250, d9:400, d10:600, ci:180 };
 var CROWN_PRICE = 1500; /* 王冠： 売却pt +50% の恒常購入（1回だけ・装備枠を消費しない） */
@@ -1147,6 +1168,9 @@ function ensureMeta(){
   if (META.seedMoney == null) META.seedMoney = 0;
   if (META.seedFans == null) META.seedFans = 0;
   if (META.crown == null) META.crown = false;
+  if (!META.flow) META.flow = { verify:{}, d10Via:false };
+  if (!META.flow.verify) META.flow.verify = {};
+  if (META.flow.d10Via == null) META.flow.d10Via = false;
 }
 ensureMeta();
 var S = null;
@@ -1266,7 +1290,7 @@ loc:{ owned:false, prop:null, typeIdx:0, workEnd:0, autoAt:0, auto:[0,0,0], thre
 biz:{ owned:false, prop:null, typeIdx:0, workEnd:0, autoAt:0, auto:[0,0,0], threshold:60, offerDay:0, exclusiveDays:0, contracts:0 },
 /* フェーズ2＋3の周回ステート： シート2（チケット/AP/純度/台帳）・CI・Gate通知 */
 s2:{ ap:10, tickets:[], tid:1, purity:100, ledger:[], d8Prop:null, d9Prop:null, d10Prop:null,
-     fakeDemand:false, refundRate:0, supportAI:false, d8ThrM:70, d8ThrC:70, d10Thr:70,
+     fakeDemand:false, refundRate:0, supportAI:false, d8ThrM:70, d8ThrC:70, d10Thr:70, pendingPromo:0,
      periodBase:0, flared:0, d8AutoAt:0, d10AutoAt:0,
      /* レベルデザイン見直し： 時間の借金の未発覚巻き戻し（シート2解放時にまとめてチケット化）と初回説明フラグ */
      pendingDebt:[], introShown:false, debtFound:0 },
@@ -1911,15 +1935,18 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         } else if (pr.kind === 1){
           /* CI自動マージ（項目6）： テスト不足のまま通すと D7 の地雷（未対応バグ）が増える */
           if (META.s2 && META.s2.ci && S.ci && S.ci.tests < (S.ciThr || 40)){
-            P.mines.push({ kind:"未対応バグ", weight:6 });
-            log("CI自動マージ： テスト本数 " + S.ci.tests + " 本（下限 " + (S.ciThr || 40) + "）のまま通した — 地雷「未対応バグ」が運営に積まれた。", "bad");
+            /* フロー管理： 線 ci→d2 に検証LLMがあると、テスト不足マージの地雷の重さが ×0.40 になる */
+            var ciw = Math.max(1, Math.round(6 * flowMult("ci", "d2")));
+            P.mines.push({ kind:"未対応バグ", weight:ciw });
+            log("CI自動マージ： テスト本数 " + S.ci.tests + " 本（下限 " + (S.ciThr || 40) + "）のまま通した — 地雷「未対応バグ」が運営に積まれた（重さ " + ciw + (flowHasVerify("ci", "d2") ? "／検証LLMで軽減" : "") + "）。", "bad");
           }
           P.cost += pr.plan.cost; S.money -= pr.plan.cost; P.days += pr.plan.days;
           P.bugPenalty = Math.round(pr.plan.leave * 1.3);
           P.ledger.push({ k:1, label:pr.plan.label, leave:pr.plan.leave });
           P.accepted[1] = { label:pr.plan.label, leave:pr.plan.leave };
-          /* 未払いの伝播（項目9）： 残バグの多い方針は地雷「未対応バグ」として運営へ回る */
-          if (pr.plan.leave >= 6) P.mines.push({ kind:"未対応バグ", weight: pr.plan.leave });
+          /* 未払いの伝播（項目9）： 残バグの多い方針は地雷「未対応バグ」として運営へ回る。
+             フロー管理： 線 d2→d7 に検証LLMがあると、地雷の重さが ×0.40 になる */
+          if (pr.plan.leave >= 6) P.mines.push({ kind:"未対応バグ", weight: Math.max(1, Math.round(pr.plan.leave * flowMult("d2", "d7"))) });
           log("デバッグ方針を採用： " + pr.plan.label + "（残バグ " + pr.plan.leave + " 件 / +" + pr.plan.days + "日 / -" + money(pr.plan.cost) + "）");
           advanceFrom(i);
         } else if (pr.kind === 2){
@@ -3553,7 +3580,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var still = [];
         S.loc.pending.forEach(function(pd){
           if (S.day < pd.atDay){ still.push(pd); return; }
-          if (Math.random() * 100 < pd.risk){
+          /* フロー管理： 線 d7→ticket（ローカライズ→チケット）に検証LLMがあると、誤訳クレームの発生率が ×0.40 になる */
+          if (Math.random() * 100 < pd.risk * flowMult("d7", "ticket")){
             var tg = null;
             S.games.forEach(function(g){ if (g.title === pd.gameTitle) tg = g; });
             if (tg && tg.daysLeft > 0) tg.mines.push({ kind:"誤訳クレーム", weight:9 });
@@ -3689,7 +3717,19 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         for (var k=0;k<n;k++){
           var r = Math.random();
           var sev = r < 0.60 ? 1 : r < 0.90 ? 2 : 3; /* 小60%／中30%／大10% */
-          made.push(s2AddTicket("incident", pick(titles), srcs.length ? pick(srcs) : "自動化工程", sev, {}));
+          var tk = s2AddTicket("incident", pick(titles), srcs.length ? pick(srcs) : "自動化工程", sev, {});
+          if (tk){
+            /* フロー管理： 発生源ノードへ流れ込む線に検証LLMがあると、事故の伝播が止まることがある（率 ×0.40） */
+            var inc = flowIncomingVerified(ticketNodeOf(tk));
+            if (inc && Math.random() >= flowMult(inc[0], inc[1])){
+              var ix = S.s2.tickets.indexOf(tk);
+              if (ix >= 0) S.s2.tickets.splice(ix, 1);
+              updateTicketBadge();
+              log("検証LLMが事故の伝播を止めた（線 " + flowNodePos(inc[0]).label + " → " + flowNodePos(inc[1]).label + "）： " + tk.title);
+              continue;
+            }
+            made.push(tk);
+          }
         }
         return made;
       }
@@ -3803,12 +3843,23 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         z.ledger.forEach(function(e){
           if (e.bombAt != null && !e.bombFired && S.shipped >= e.bombAt){
             e.bombFired = true;
+            /* フロー管理： 線 d9→ticket に検証LLMがあると、削除要請がチケットとして発火する率が ×0.40 になる */
+            if (flowHasVerify("d9", "ticket") && Math.random() >= flowMult("d9", "ticket")){
+              log("検証LLMが削除要請の伝播を止めた： 未確認素材『" + e.name + "』の権利者連絡は、チケット化の前に解消された。", "good");
+              return;
+            }
             var btk = s2AddTicket("deletion", "削除要請： 『" + e.name + "』の権利者から連絡", "DISPLAY 9 台帳", 2,
               { detail:"台帳の素材『" + e.name + "』（使い回し " + e.reuse + " 本）は実在確認が取れていないまま使われていた。対応は3択： 差し替え（$120＋時間）／和解（$200）／争う（勝てば無料、負ければ $300）。", ledgerName: e.name });
             if (btk){ log("時限爆弾が爆発した： 未確認素材『" + e.name + "』に削除要請が届いた（シート2のチケット）。", "bad"); toast("削除要請チケット発生 — 『" + e.name + "』", "bad"); }
           }
         });
         if (!META.s2.d8){ z.periodBase = S.lifetimeEarned; return; }
+        /* D8チェック経由の公開： 遅れて立ち上がる宣伝効果が、ここで初めて反映される（経路組み替えの代償） */
+        if (z.pendingPromo){
+          S.followers += z.pendingPromo;
+          log("D8チェック経由で公開された文面の宣伝効果が立ち上がった — フォロワー +" + z.pendingPromo + "（直接公開より1期間遅れ）。", "good");
+          z.pendingPromo = 0;
+        }
         /* APは期間ごとに +10（上限24） */
         z.ap = Math.min(24, z.ap + 10);
         /* 未処理チケット： 利子 +50% で重さが育ち、3期間放置で炎上してシート1に波及（上限は売上の -35%） */
@@ -3857,10 +3908,79 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var th = $("ticketHint");
         if (th) th.textContent = "未処理 " + n + " 件 ／ AP " + (S && S.s2 ? S.s2.ap : 0);
       }
-      /* ===== フローマップ（シート2の顔）： ノード＝ディスプレイ／主要システム、線＝伝播経路。
-         事故チケットは発生源ノードに件数バッジ。ノードを選ぶと、その下流だけが浮かび上がる。
-         配線の編集はしない（見た目とハイライトまで） ===== */
+      /* ===== フローマップ（シート2の顔）＋フロー管理（2026-12-04・完成品入り決定）：
+         ノード＝ディスプレイ／主要システム、線＝伝播経路。事故チケットは発生源ノードに件数バッジ。
+         ノードを選ぶと、その下流だけが浮かび上がる。配線編集は3操作に絞る：
+         1. 検証LLMの差し込み（線を選び、途中に小さな検証ノードを1つ。伝播率 ×0.40 が実計算に効く）
+         2. 閾値の再調整（ノードを選び、そのディスプレイの自動承認閾値を既存設定と共有のまま変更）
+         3. 経路の組み替え（D10の出力だけ： 直接公開 ⇔ D8チェック経由。経由は伝播減＋公開遅延）
+         操作はすべてマップ直下のパネルで完結させる（モーダルなし） ===== */
       var flowSel = null;
+      var flowEdgeSel = null; /* 選択中の線キー "from>to" */
+      var VERIFY_PRICE = 120; /* 検証LLMの価格（pt）： レリック中核帯（枠拡張150／S2拡張180〜600の帯） */
+      var VERIFY_REFUND = 60; /* 撤去時の返金（半額） */
+      var VERIFY_MULT = 0.4; /* 検証ありの線の伝播率（事故・捏造・誤訳の発生率が ×0.40 になる） */
+      var ROUTE_VIA_MULT = 0.35; /* D8チェック経由時の、数字と文章のズレによる返金伝播の倍率 */
+      function flowEdgeKey(a, b){ return a + ">" + b; }
+      function flowHasVerify(a, b){ return !!(META.flow && META.flow.verify && META.flow.verify[flowEdgeKey(a, b)]); }
+      /* その線を今この瞬間に通る伝播の倍率。対象システム側の計算はすべてこの値を参照する */
+      function flowMult(a, b){ return flowHasVerify(a, b) ? VERIFY_MULT : 1; }
+      function flowVerifiedCount(){ return META.flow && META.flow.verify ? Object.keys(META.flow.verify).length : 0; }
+      /* ノードへ流れ込む検証済みの線（汎用チケット生成の遮断判定に使う） */
+      function flowIncomingVerified(nodeId){
+        for (var i=0;i<FLOW_EDGES.length;i++) if (FLOW_EDGES[i][1] === nodeId && flowHasVerify(FLOW_EDGES[i][0], FLOW_EDGES[i][1])) return FLOW_EDGES[i];
+        return null;
+      }
+      function flowBuyVerify(key){
+        var p = key.split(">");
+        if (flowHasVerify(p[0], p[1])) return false;
+        if (META.pt < VERIFY_PRICE){ toast("買収ptが足りない（必要 " + VERIFY_PRICE + " pt／所持 " + META.pt + " pt）"); return false; }
+        META.pt -= VERIFY_PRICE;
+        META.flow.verify[key] = true;
+        log("フロー管理： 線 " + flowNodePos(p[0]).label + " → " + flowNodePos(p[1]).label + " に検証LLMを差し込んだ（-" + VERIFY_PRICE + "pt）。この線の伝播率が ×" + VERIFY_MULT.toFixed(2) + " になる。", "gold");
+        toast("検証LLMを差し込んだ — 伝播率 ×" + VERIFY_MULT.toFixed(2), "good");
+        beep(700, 1100, 0.12, "square");
+        flowRerender(); renderTop();
+        return true;
+      }
+      function flowRemoveVerify(key){
+        var p = key.split(">");
+        if (!flowHasVerify(p[0], p[1])) return false;
+        delete META.flow.verify[key];
+        META.pt += VERIFY_REFUND;
+        log("フロー管理： 線 " + flowNodePos(p[0]).label + " → " + flowNodePos(p[1]).label + " の検証LLMを撤去した（+" + VERIFY_REFUND + "pt 返金）。伝播率は ×1.00 に戻る。", "gold");
+        toast("検証LLMを撤去 — " + VERIFY_REFUND + "pt 返金");
+        flowRerender(); renderTop();
+        return true;
+      }
+      function flowSetRoute(via){
+        if (!META.flow) return false;
+        if (!!META.flow.d10Via === !!via) return false;
+        META.flow.d10Via = !!via;
+        log(via
+          ? "フロー管理： D10の公開経路を「D8チェック経由」に組み替えた — 数字と文章のズレによる返金・クレーム伝播は ×" + ROUTE_VIA_MULT + " に減るが、宣伝効果の立ち上がりは次の期間まで遅れる。"
+          : "フロー管理： D10の公開経路を「直接公開」に戻した — 宣伝効果は即時だが、ミスマッチ文面はそのまま伝播する。", "gold");
+        toast(via ? "D10： D8チェック経由で公開する" : "D10： 直接公開に戻した");
+        flowRerender(); renderTop();
+        return true;
+      }
+      function flowRerender(){ if (currentSheet === 2) renderSheet2(); else renderFlowMap(); }
+      /* 線ごとの「検証で何が下がるか」の説明（パネル表示用。実際の接続先は各システムの計算） */
+      var FLOW_EDGE_EFF = {
+        "d8>d1":"捏造要望の混入率と、混入した時の純度低下が下がる",
+        "d6>d1":"調査由来の事故チケットが企画へ届く率が下がる",
+        "d1>d2":"企画由来の事故チケットが制作へ届く率が下がる",
+        "d2>d3":"制作由来の事故チケットが審査へ届く率が下がる",
+        "d3>d4":"審査由来の事故チケットが公開へ届く率が下がる",
+        "ci>d2":"テスト不足マージで積まれる地雷の重さと、CI由来の事故チケットが下がる",
+        "d2>d7":"制作の残バグが地雷として運営へ回る重さが下がる",
+        "d4>d7":"公開・宣伝由来の事故チケットが運営へ届く率が下がる",
+        "d5>d7":"メール由来の事故チケットが運営へ届く率が下がる",
+        "d10>d5":"ミスマッチ文面のクレームメールと返金率の上昇が下がる",
+        "d10>d7":"ミスマッチ文面の苦情チケット・地雷の伝播が下がる",
+        "d9>ticket":"未確認素材の削除要請がチケットとして発火する率が下がる",
+        "d7>ticket":"誤訳クレームなど運営発の事故がチケット化する率が下がる"
+      };
       var FLOW_NODES = [
         { id:"d8", label:"D8 声の管理室", sub:"純度・捏造要望", x:8, y:26 },
         { id:"d1", label:"D1 企画", sub:"Pitch-1", x:186, y:26 },
@@ -3903,13 +4023,74 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         }
         return false;
       }
+      /* 実効グラフ： 検証済みの線は検証ノード（"v:from>to"）を中継点として含む。
+         D8チェック経由が ON の間は d10→d8 の経路線も下流に含める */
+      function flowGraphPairs(){
+        var pairs = [];
+        FLOW_EDGES.forEach(function(e){
+          var key = flowEdgeKey(e[0], e[1]);
+          if (flowHasVerify(e[0], e[1])){ pairs.push([e[0], "v:" + key]); pairs.push(["v:" + key, e[1]]); }
+          else pairs.push([e[0], e[1]]);
+        });
+        if (META.flow && META.flow.d10Via) pairs.push(["d10", "d8"]);
+        return pairs;
+      }
       function flowDownstream(id){
+        var pairs = flowGraphPairs();
         var seen = {}; seen[id] = true; var queue = [id];
         while (queue.length){
           var cur = queue.shift();
-          FLOW_EDGES.forEach(function(e){ if (e[0] === cur && !seen[e[1]]){ seen[e[1]] = true; queue.push(e[1]); } });
+          pairs.forEach(function(e){ if (e[0] === cur && !seen[e[1]]){ seen[e[1]] = true; queue.push(e[1]); } });
         }
         return seen;
+      }
+      /* ===== マップ側の閾値再調整： 値は既存設定そのもの（同じ state を読み書きする） ===== */
+      function flowThrDefs(id){
+        if (id === "d8") return [
+          { k:"d8m", label:"D8 一致度" }, { k:"d8c", label:"D8 カバー率" }];
+        if (id === "d10") return [{ k:"d10", label:"D10 一致度" }];
+        if (id === "ci") return [{ k:"ci", label:"CI テスト本数下限", step:10 }];
+        if (id === "d7"){
+          var defs = [{ k:"live", label:"旧作運営 信頼度" }];
+          if (S.comm && S.comm.owned) defs.push({ k:"comm", label:"コミュニティ 信頼度" });
+          if (S.loc && S.loc.owned) defs.push({ k:"loc", label:"ローカライズ 信頼度" });
+          if (S.biz && S.biz.owned) defs.push({ k:"biz", label:"経営・契約 信頼度" });
+          return defs;
+        }
+        return [];
+      }
+      function flowThrGet(k){
+        if (!S) return 0;
+        switch(k){
+          case "d8m": return S.s2.d8ThrM;
+          case "d8c": return S.s2.d8ThrC;
+          case "d10": return S.s2.d10Thr;
+          case "ci": return S.ciThr || 40;
+          case "live": return S.liveThreshold || 60;
+          case "comm": return S.comm.threshold;
+          case "loc": return S.loc.threshold;
+          case "biz": return S.biz.threshold;
+        }
+        return 0;
+      }
+      function flowThrSet(k, delta){
+        if (!S) return 0;
+        var step = (k === "ci") ? delta : delta;
+        switch(k){
+          case "d8m": S.s2.d8ThrM = clamp(S.s2.d8ThrM + step, 0, 100); d8GenPropRefresh(); break;
+          case "d8c": S.s2.d8ThrC = clamp(S.s2.d8ThrC + step, 0, 100); d8GenPropRefresh(); break;
+          case "d10": S.s2.d10Thr = clamp(S.s2.d10Thr + step, 0, 100); d10GenPropRefresh(); break;
+          case "ci": S.ciThr = clamp((S.ciThr || 40) + step, 0, 200); break;
+          case "live": S.liveThreshold = clamp((S.liveThreshold || 60) + step, 0, 100); break;
+          case "comm": S.comm.threshold = clamp(S.comm.threshold + step, 0, 100); break;
+          case "loc": S.loc.threshold = clamp(S.loc.threshold + step, 0, 100); break;
+          case "biz": S.biz.threshold = clamp(S.biz.threshold + step, 0, 100); break;
+        }
+        return flowThrGet(k);
+      }
+      function d10GenPropRefresh(){ /* D10も閾値を変えたら自動承認の判定をやり直す（D8と同じ作法） */
+        var p = S.s2.d10Prop; if (!p) return;
+        S.s2.d10AutoAt = (p.match >= S.s2.d10Thr && !p.nonsense) ? performance.now() + 700 : 0;
       }
       function ticketNodeOf(t){
         if (t.node) return t.node;
@@ -3929,18 +4110,78 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         if (s.indexOf("CI") >= 0) return "ci";
         return "ticket";
       }
+      function flowPanelHtml(){
+        var pt = META.pt;
+        if (flowEdgeSel){
+          var p = flowEdgeSel.split(">");
+          var has = flowHasVerify(p[0], p[1]);
+          var h = "<span><b>線： " + esc(flowNodePos(p[0]).label) + " → " + esc(flowNodePos(p[1]).label) + "</b> ／ 伝播率 <span class='fp-rate'>×" + flowMult(p[0], p[1]).toFixed(2) + "</span></span>"
+            + "<span>" + esc(FLOW_EDGE_EFF[flowEdgeSel] || "この線を通る事故の伝播が下がる") + "</span>";
+          if (has) h += '<button type="button" class="mini-btn" data-fv="remove">検証LLMを撤去（' + VERIFY_REFUND + 'pt返金）</button>';
+          else h += '<button type="button" class="mini-btn gold" data-fv="insert" ' + (pt >= VERIFY_PRICE ? "" : "disabled") + ">検証LLMを差し込む — " + VERIFY_PRICE + "pt（所持 " + pt + "pt）</button>";
+          h += '<button type="button" class="mini-btn" data-fv="clear">選択を外す</button>';
+          return h;
+        }
+        if (flowSel){
+          var n = flowNodePos(flowSel);
+          var h2 = "<span><b>" + esc(n.label) + "</b> を選択中</span>";
+          var defs = flowThrDefs(flowSel);
+          if (defs.length){
+            h2 += "<span>自動承認の閾値（本体側の設定と同一）：</span>";
+            defs.forEach(function(d){
+              var step = d.step || 5;
+              h2 += '<span>' + esc(d.label) + ' <button type="button" class="mini-btn" data-fthr="' + d.k + ":" + (-step) + '">−' + step + '</button><b>' + flowThrGet(d.k) + '</b><button type="button" class="mini-btn" data-fthr="' + d.k + ":" + step + '">+' + step + "</button></span>";
+            });
+          } else {
+            h2 += "<span>このノードに自動承認の閾値は無い（線を選ぶと検証LLMを差し込める）</span>";
+          }
+          if (flowSel === "d10"){
+            var via = !!(META.flow && META.flow.d10Via);
+            h2 += "<span>公開経路： <b>" + (via ? "D8チェック経由" : "直接公開") + "</b>"
+              + (via ? "（伝播 ×" + ROUTE_VIA_MULT + "／宣伝効果は次の期間から）" : "（宣伝効果は即時／ミスマッチはそのまま伝播）") + "</span>"
+              + '<button type="button" class="mini-btn' + (via ? "" : " gold") + '" data-froute="direct" ' + (via ? "" : "disabled") + ">直接公開</button>"
+              + '<button type="button" class="mini-btn' + (via ? " gold" : "") + '" data-froute="via" ' + (via ? "disabled" : "") + ">D8チェック経由</button>";
+            if (S.s2.pendingPromo) h2 += "<span>公開待ちの宣伝効果： <b>+" + S.s2.pendingPromo + "</b>（次の期間に反映）</span>";
+          }
+          h2 += '<button type="button" class="mini-btn" data-fv="clear">選択を外す</button>';
+          return h2;
+        }
+        return "<span><b>フロー管理</b> — 線を選ぶと検証LLMを差し込める（1線に1つ／" + VERIFY_PRICE + "pt／伝播率 ×" + VERIFY_MULT.toFixed(2) + "）。ノードを選ぶと閾値と経路を調整できる。</span>"
+          + "<span>検証中 <b>" + flowVerifiedCount() + "</b> 線 ／ 所持 <b>" + pt + "</b> pt</span>";
+      }
       function renderFlowMap(){
         var box = $("flowMap"); if (!box || !S || !S.s2) return;
         var counts = {};
         s2OpenTickets().forEach(function(t){ var n = ticketNodeOf(t); counts[n] = (counts[n] || 0) + 1; });
-        var ds = flowSel ? flowDownstream(flowSel) : null;
+        /* ハイライトの起点： ノード選択時はそのノード、線選択時はその線の上流ノード。
+           検証ノードは実効グラフの中継点なので、下流ハイライトに自動で含まれる */
+        var hlRoot = flowSel || (flowEdgeSel ? flowEdgeSel.split(">")[0] : null);
+        var ds = hlRoot ? flowDownstream(hlRoot) : null;
         var h = '<svg viewBox="0 0 880 330" role="img" aria-label="フローマップ">';
         h += '<defs><marker id="flowArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57c7ff"/></marker></defs>';
         FLOW_EDGES.forEach(function(e){
           var a = flowNodePos(e[0]), b = flowNodePos(e[1]);
-          var cls = "flow-edge" + (ds ? ((ds[e[0]] && ds[e[1]]) ? " hl" : " dim") : "");
-          h += '<line class="' + cls + '" x1="' + (a.x + 59) + '" y1="' + (a.y + 20) + '" x2="' + (b.x + 59) + '" y2="' + (b.y + 20) + '"/>';
+          var key = flowEdgeKey(e[0], e[1]);
+          var has = flowHasVerify(e[0], e[1]);
+          var inDs = ds && ds[e[0]] && ds[e[1]];
+          var cls = "flow-edge" + (flowEdgeSel === key ? " sel" : ds ? (inDs ? " hl" : " dim") : "");
+          var ax = a.x + 59, ay = a.y + 20, bx = b.x + 59, by = b.y + 20;
+          if (has){
+            var mx = Math.round((ax + bx) / 2), my = Math.round((ay + by) / 2);
+            h += '<line class="' + cls + '" x1="' + ax + '" y1="' + ay + '" x2="' + mx + '" y2="' + my + '" style="marker-end:none"/>';
+            h += '<line class="' + cls + '" x1="' + mx + '" y1="' + my + '" x2="' + bx + '" y2="' + by + '"/>';
+          } else {
+            h += '<line class="' + cls + '" x1="' + ax + '" y1="' + ay + '" x2="' + bx + '" y2="' + by + '"/>';
+          }
+          h += '<line class="flow-edge-hit" data-flow-edge="' + key + '" x1="' + ax + '" y1="' + ay + '" x2="' + bx + '" y2="' + by + '"><title>' + esc(flowNodePos(e[0]).label) + " → " + esc(flowNodePos(e[1]).label) + "（伝播率 ×" + flowMult(e[0], e[1]).toFixed(2) + "）</title></line>";
         });
+        /* D10の公開経路（組み替え後だけ見える金色の破線） */
+        if (META.flow && META.flow.d10Via){
+          var d10p = flowNodePos("d10"), d8p = flowNodePos("d8");
+          var rcls = "flow-route" + (ds ? (ds.d10 && ds.d8 ? "" : " dim") : "");
+          h += '<path class="' + rcls + '" d="M' + (d10p.x + 59) + "," + d10p.y + " Q330,120 " + (d8p.x + 59) + "," + (d8p.y + 40) + '"/>';
+          h += '<text class="flow-route-label" x="248" y="94" text-anchor="middle">D8チェック経由で公開</text>';
+        }
         FLOW_NODES.forEach(function(n){
           var cls = "flow-node";
           if (!flowOwned(n.id)) cls += " unowned";
@@ -3951,11 +4192,38 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + (counts[n.id] ? '<g class="flow-badge"><circle cx="' + (n.x + 110) + '" cy="' + (n.y + 2) + '" r="10"/><text x="' + (n.x + 110) + '" y="' + (n.y + 6) + '">' + counts[n.id] + "</text></g>" : "")
             + "</g>";
         });
+        /* 差し込んだ検証ノード： 線の中点に小さく残り、クリックでその線の選択になる */
+        FLOW_EDGES.forEach(function(e){
+          if (!flowHasVerify(e[0], e[1])) return;
+          var a = flowNodePos(e[0]), b = flowNodePos(e[1]);
+          var key = flowEdgeKey(e[0], e[1]);
+          var mx = Math.round((a.x + b.x) / 2) + 59, my = Math.round((a.y + b.y) / 2) + 20;
+          var vcls = "flow-vnode" + (flowEdgeSel === key ? " sel" : ds ? (ds["v:" + key] ? "" : " dim") : "");
+          h += '<g class="' + vcls + '" data-flow-edge="' + key + '"><circle cx="' + mx + '" cy="' + my + '" r="13"/><text x="' + mx + '" y="' + (my + 3) + '">検証</text></g>';
+        });
         h += "</svg>";
+        h += '<div class="flow-panel">' + flowPanelHtml() + "</div>";
         box.innerHTML = h;
         box.querySelectorAll("[data-flow-node]").forEach(function(g){
-          g.addEventListener("mouseover", function(){ var id = this.getAttribute("data-flow-node"); if (flowSel !== id){ flowSel = id; renderFlowMap(); } });
-          g.addEventListener("click", function(){ var id = this.getAttribute("data-flow-node"); flowSel = (flowSel === id) ? null : id; renderFlowMap(); });
+          g.addEventListener("mouseover", function(){ var id = this.getAttribute("data-flow-node"); if (flowSel !== id){ flowSel = id; flowEdgeSel = null; renderFlowMap(); } });
+          g.addEventListener("click", function(){ var id = this.getAttribute("data-flow-node"); flowSel = (flowSel === id) ? null : id; flowEdgeSel = null; renderFlowMap(); });
+        });
+        box.querySelectorAll("[data-flow-edge]").forEach(function(g){
+          g.addEventListener("click", function(ev){ ev.stopPropagation(); var k = this.getAttribute("data-flow-edge"); flowEdgeSel = (flowEdgeSel === k) ? null : k; if (flowEdgeSel) flowSel = null; renderFlowMap(); });
+        });
+        box.querySelectorAll("[data-fv]").forEach(function(b){
+          b.addEventListener("click", function(){
+            var a = this.getAttribute("data-fv");
+            if (a === "insert") flowBuyVerify(flowEdgeSel);
+            else if (a === "remove") flowRemoveVerify(flowEdgeSel);
+            else if (a === "clear"){ flowSel = null; flowEdgeSel = null; renderFlowMap(); }
+          });
+        });
+        box.querySelectorAll("[data-froute]").forEach(function(b){
+          b.addEventListener("click", function(){ flowSetRoute(this.getAttribute("data-froute") === "via"); });
+        });
+        box.querySelectorAll("[data-fthr]").forEach(function(b){
+          b.addEventListener("click", function(){ var p = this.getAttribute("data-fthr").split(":"); flowThrSet(p[0], parseInt(p[1], 10)); flowRerender(); });
         });
       }
       function switchSheet(n){
@@ -4022,8 +4290,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function d8GenProp(){
         if (!META.s2.d8 || S.s2.d8Prop) return;
         var match = randi(42, 97), cov = randi(24, 98);
-        /* 捏造は低カバー率の裏に隠れる： カバー率が低い要約ほど、読んでいない部分を捏造で埋めている */
-        var fabricated = cov < 55;
+        /* 捏造は低カバー率の裏に隠れる： カバー率が低い要約ほど、読んでいない部分を捏造で埋めている。
+           線 d8→d1 に検証LLMがあると、捏造が下流（企画）へ通る率そのものが ×0.40 になる */
+        var fabricated = cov < 55 && Math.random() < flowMult("d8", "d1");
         S.s2.d8Prop = { match: match, cov: cov, fabricated: fabricated, revealed: false, lines: pick(D8_LINES).slice() };
         /* 自動化は閾値式： 一致度・カバー率が両方とも閾値以上なら自動承認、未満なら人間の承認待ち */
         if (match >= S.s2.d8ThrM && cov >= S.s2.d8ThrC) S.s2.d8AutoAt = performance.now() + 700;
@@ -4033,7 +4302,8 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         var p = S.s2.d8Prop; if (!p) return;
         S.s2.d8Prop = null; S.s2.d8AutoAt = 0;
         if (p.fabricated && !p.revealed){
-          var drop = randi(12, 20);
+          /* 検証LLMが線 d8→d1 にあると、すり抜けた捏造でも純度低下が ×0.40 に抑えられる */
+          var drop = Math.max(1, Math.round(randi(12, 20) * flowMult("d8", "d1")));
           S.s2.purity = clamp(S.s2.purity - drop, 0, 100);
           S.s2.fakeDemand = true;
           log("D8： 低カバー率（" + p.cov + "%）の要約を受け入れた — 読んでいない部分の「捏造要望」が工程1の企画に混入した。純度 " + S.s2.purity + "（-" + drop + "）。", "bad");
@@ -4109,15 +4379,33 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
       function d10Accept(byAuto){
         var p = S.s2.d10Prop; if (!p) return;
         S.s2.d10Prop = null; S.s2.d10AutoAt = 0;
+        var viaD8 = !!(META.flow && META.flow.d10Via);
         if (p.match < 60){
-          /* ミスマッチの伝播： 返金率上昇 → D5にクレームメール → D7キュー／シート2チケットに苦情 */
-          S.s2.refundRate = clamp(S.s2.refundRate + 6, 0, 30);
-          S.mailQueue.push({ id:"refund", tag:"返金要求", from:"購入者", subject:"広告と内容が違います — 返金をお願いします", body:"広告の文面を見て買いましたが、実際の内容と違いました。返金をお願いします。購入から1日、プレイ時間は20分です。", day: S.day });
-          S.orphanMines.push({ kind:"クレーム未処理", weight:7 });
-          s2AddTicket("complaint", "苦情チケット： ストア文面と実物の不一致", "DISPLAY 10", 2, { detail:"一致度 " + p.match + "% の文面を量産・公開した結果、苦情が届いている。返金率は現在 " + S.s2.refundRate + "%。" });
-          log("D10： 一致度 " + p.match + "% の文面を受け入れた — ミスマッチが伝播した： 返金率 " + S.s2.refundRate + "%／D5にクレームメール／D7キューとシート2チケットに苦情。", "bad");
-          toast("ミスマッチが伝播 — 返金率 " + S.s2.refundRate + "%", "bad");
-          renderMail();
+          /* ミスマッチの伝播： 返金率上昇 → D5にクレームメール → D7キュー／シート2チケットに苦情。
+             フロー管理の実数接続：
+             - 線 d10→d5 の検証LLM … 返金率の上昇幅が ×0.40
+             - 線 d10→d7 の検証LLM … 地雷の重さが ×0.40、苦情チケットの重さが 中→小
+             - D8チェック経由 … 返金伝播はさらに ×0.35、クレームメール／地雷／苦情チケットは公開前に止まる */
+          var add = Math.round(6 * flowMult("d10", "d5"));
+          if (viaD8) add = Math.max(1, Math.round(add * ROUTE_VIA_MULT));
+          S.s2.refundRate = clamp(S.s2.refundRate + add, 0, 30);
+          if (viaD8){
+            log("D10： 一致度 " + p.match + "% の文面は D8チェックで公開前に止まった — 返金率の上昇は +" + add + "% に抑えられた（直接公開なら +6%）。クレームメール・地雷・苦情チケットへの伝播はなし。", "gold");
+            toast("D8チェックが不一致文面を止めた — 返金率 +" + add + "%");
+          } else {
+            S.mailQueue.push({ id:"refund", tag:"返金要求", from:"購入者", subject:"広告と内容が違います — 返金をお願いします", body:"広告の文面を見て買いましたが、実際の内容と違いました。返金をお願いします。購入から1日、プレイ時間は20分です。", day: S.day });
+            var mineW = Math.max(1, Math.round(7 * flowMult("d10", "d7")));
+            S.orphanMines.push({ kind:"クレーム未処理", weight:mineW });
+            var sev = flowHasVerify("d10", "d7") ? 1 : 2;
+            s2AddTicket("complaint", "苦情チケット： ストア文面と実物の不一致", "DISPLAY 10", sev, { detail:"一致度 " + p.match + "% の文面を量産・公開した結果、苦情が届いている。返金率は現在 " + S.s2.refundRate + "%。" + (sev === 1 ? " 検証LLMが線 d10→d7 で伝播を弱めたため、苦情の重さは「小」に下がっている。" : "") });
+            log("D10： 一致度 " + p.match + "% の文面を受け入れた — ミスマッチが伝播した： 返金率 +" + add + "%（現在 " + S.s2.refundRate + "%）／D5にクレームメール／D7キューとシート2チケットに苦情（地雷の重さ " + mineW + "）。", "bad");
+            toast("ミスマッチが伝播 — 返金率 " + S.s2.refundRate + "%", "bad");
+            renderMail();
+          }
+        } else if (viaD8){
+          /* 経由の代償： 宣伝効果は即時には付かず、次の期間の開始時に立ち上がる */
+          S.s2.pendingPromo = (S.s2.pendingPromo || 0) + 8;
+          log("D10： 文面を受け入れた" + (byAuto ? "（閾値を満たし自動承認）" : "") + "（一致度 " + p.match + "%／CTR予測 " + p.ctr + "%）— D8チェック経由のため公開は保留され、宣伝効果 +8 は次の期間から立ち上がる（公開待ち +" + S.s2.pendingPromo + "）。", "good");
         } else {
           S.followers += 8;
           log("D10： 文面を受け入れた" + (byAuto ? "（閾値を満たし自動承認）" : "") + "（一致度 " + p.match + "%／CTR予測 " + p.ctr + "%）— フォロワー +8。", "good");
@@ -4267,6 +4555,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
             + '<div class="pc-lines">' + p.lines.map(function(l, ix){ return (ix + 1) + ". " + esc(l); }).join("<br>") + "</div>"
             + '<div class="stakes"><span class="stake hot">一致度 <b>' + p.match + '%</b></span><span class="stake hot">カバー率 <b>' + p.cov + '%</b>（レビュー全体の何%を読んだか）</span>'
             + (p.cov < 55 ? '<span class="stake" style="border-color:var(--red);color:var(--red)">低カバー率 — 読んでいない部分は捏造で埋まっている恐れ</span>' : "")
+            + (flowHasVerify("d8", "d1") ? '<span class="stake" style="border-color:var(--teal);color:var(--teal)">検証LLM稼働中（線 D8→D1）： 捏造の混入率 ×' + VERIFY_MULT.toFixed(2) + "</span>" : "")
             + (p.revealed ? '<span class="stake" style="border-color:var(--red);color:var(--red)">読み会で判明： この要約には捏造が含まれる</span>' : "")
             + (z.d8AutoAt ? '<span class="stake">閾値を満たした — 自動承認される</span>' : '<span class="stake">閾値未満 — あなたの承認待ち</span>') + "</div></div>"
             + '<div class="decide-row" style="margin-top:7px"><button type="button" class="btn-rej" data-s2="d8rej">← 差し戻す<small>企画には還流しない</small></button>'
@@ -4307,7 +4596,9 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         } else {
           d10q.classList.remove("locked");
           var d10h = $("d10Hint"); if (d10h) d10h.textContent = "返金率 " + z.refundRate + "%";
-          var d10 = '<div class="s2-stat"><span class="live-stat">返金率 <b>' + z.refundRate + "%</b>（ミスマッチで上がる）</span></div>"
+          var d10 = '<div class="s2-stat"><span class="live-stat">返金率 <b>' + z.refundRate + "%</b>（ミスマッチで上がる）</span>"
+            + '<span class="live-stat">公開経路 <b>' + (META.flow && META.flow.d10Via ? "D8チェック経由" : "直接公開") + "</b>" + (z.pendingPromo ? "（公開待ちの宣伝効果 +" + z.pendingPromo + "）" : "") + "</span></div>"
+            + '<div style="font-size:11px;color:var(--ink3);line-height:1.6;margin-bottom:4px">公開経路の組み替えはフローマップで D10 を選ぶ。経由すると伝播は ×' + ROUTE_VIA_MULT + ' に減る代わり、宣伝効果は次の期間から立ち上がる。</div>'
             + '<div class="thr-row">自動承認の閾値： 一致度 <button type="button" class="mini-btn" data-thr10="-5">−5</button><b>' + z.d10Thr + '%</b><button type="button" class="mini-btn" data-thr10="5">+5</button><span>「数字は良いが文面が無意味」な判断は自動化されず人間に残る</span></div>';
           if (z.d10Prop){
             var w = z.d10Prop;
@@ -4343,7 +4634,7 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
           else if (a === "d10rej") d10Reject();
         }); });
         root.querySelectorAll("[data-thr8]").forEach(function(b){ b.addEventListener("click", function(){ var p = this.getAttribute("data-thr8").split(":"); var d = parseInt(p[1], 10); if (p[0] === "m") S.s2.d8ThrM = clamp(S.s2.d8ThrM + d, 0, 100); else S.s2.d8ThrC = clamp(S.s2.d8ThrC + d, 0, 100); d8GenPropRefresh(); renderSheet2(); }); });
-        root.querySelectorAll("[data-thr10]").forEach(function(b){ b.addEventListener("click", function(){ S.s2.d10Thr = clamp(S.s2.d10Thr + parseInt(this.getAttribute("data-thr10"), 10), 0, 100); renderSheet2(); }); });
+        root.querySelectorAll("[data-thr10]").forEach(function(b){ b.addEventListener("click", function(){ S.s2.d10Thr = clamp(S.s2.d10Thr + parseInt(this.getAttribute("data-thr10"), 10), 0, 100); d10GenPropRefresh(); renderSheet2(); }); });
       }
       function d8GenPropRefresh(){ /* 閾値を変えたら自動承認の判定をやり直す */
         var p = S.s2.d8Prop; if (!p) return;
@@ -5449,6 +5740,12 @@ if (sw && !sw.hidden && typeof openStageUpgrades === "function") openStageUpgrad
         maskTextNodes: maskTextNodes, applyBlackboxMask: applyBlackboxMask,
         gearSlotsMax: gearSlotsMax, effAutoLv: effAutoLv, workTimeMult: workTimeMult, totalSalesMult: totalSalesMult,
         flowDownstream: flowDownstream, ticketNodeOf: ticketNodeOf, renderFlowMap: renderFlowMap,
+        /* フロー管理（2026-12-04）の検証用 */
+        flowMult: flowMult, flowHasVerify: flowHasVerify, flowBuyVerify: flowBuyVerify,
+        flowRemoveVerify: flowRemoveVerify, flowSetRoute: flowSetRoute,
+        flowThrGet: flowThrGet, flowThrSet: flowThrSet, flowGraphPairs: flowGraphPairs,
+        flowConsts: { price:120, refund:60, mult:0.4, routeMult:0.35 },
+        get flowEdgeSel(){ return flowEdgeSel; }, get flowSel(){ return flowSel; },
         bugDebtTotal: bugDebtTotal, renderAll: renderAll, resetRun: resetRun
       };
 
