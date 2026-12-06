@@ -566,18 +566,22 @@ export function mediaShortForVia(via) {
   return mediaListForVia(via).map((m) => m.label).join('・');
 }
 
-// カバー内訳（対策の行）専用の効果名。methodShortLabel の機械生成は
-// resist:any を「any耐性」にしてしまうため、内訳の表示では汎用耐性を
-// ゲームの言葉（全状態異常耐性）に直す。他の効果は methodShortLabel
-// のまま（この関数を使うのは内訳の組み立てだけ。他の表示は変えない）。
+// カバー内訳（対策の行）専用の効果名。実体は methodShortLabel
+// （汎用耐性 resist:any の文言も、根の methodShortLabel で
+// 「全ての状態異常に対する耐性」に統一されている）。この関数を
+// 使うのは内訳の組み立てだけ。
 export function detailEffectLabel(effectId, effectName) {
-  if (effectId === 'resist:any') return '全状態異常耐性';
   return methodShortLabel(effectId, effectName);
 }
 
 // 方法の短い言葉（効果IDから機械的に作る。無ければ効果名そのまま）。
+// 汎用耐性（resist:any）だけは機械生成だと「any耐性」になってしまう
+// ため、マスター指定の文言「全ての状態異常に対する耐性」を返す
+// （2026-11-30）。表示名の生成はこの関数が根で、候補・保持者の
+// 列挙など全ての経路がここを通る。
 export function methodShortLabel(effectId, effectName) {
   if (!effectId) return effectName || '';
+  if (effectId === 'resist:any') return '全ての状態異常に対する耐性';
   if (effectId.startsWith('resist:')) return `${effectId.slice('resist:'.length)}耐性`;
   if (effectId.startsWith('inflict:')) return `${effectId.slice('inflict:'.length)}付与`;
   if (effectId.startsWith('bonus:race:')) return `${effectId.slice('bonus:race:'.length)}特効`;
@@ -3320,9 +3324,8 @@ export function answerReasonLines(reasons, opts = {}) {
 // - 状態特効: 弱点の状態そのもの（例: めまい →「✓めまいが有効」）
 // - 種族特効: 「{種族}特効」
 // - 脅威への答え・全体の進め方: 先頭の手段の短い名前
-//   （methodShortLabel）。汎用の状態異常耐性（resist:any）だけは
-//   短縮形が「any耐性」になってしまうため、能力文の言い方
-//   「全状態異常耐性」にする。
+//   （methodShortLabel）。汎用の状態異常耐性（resist:any）の文言も
+//   methodShortLabel が根で「全ての状態異常に対する耐性」を返す。
 // 具体名が取れない理由しか無い場合は null（呼び出し側は印自体を
 // 出さない。ME 適合だけの候補がこれに当たる）。
 export function answerMarkLabel(reasons) {
@@ -3333,7 +3336,6 @@ export function answerMarkLabel(reasons) {
     if (r.kind === 'threat' || r.kind === 'overall') {
       for (const m of r.means || []) {
         if (!m) continue;
-        if (m.effectId === 'resist:any') return '全状態異常耐性';
         const label = methodShortLabel(m.effectId, m.effectName);
         if (label) return label;
       }

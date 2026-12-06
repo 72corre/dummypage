@@ -332,7 +332,11 @@ input, textarea, select { font-size: 16px; }
 .sb-card { text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; box-shadow: none; }
 .sb-card-head { display: flex; align-items: center; gap: 8px; }
 .sb-card-next { font-size: 16px; color: var(--muted); padding-top: 2px; }
-.sb-card-row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0 0 4px; font-size: 16px; }
+/* 疲労メンバーの行: 顔・名前・段階をひとかたまりにして中央寄せ
+   （2026-11-27 マスター依頼。従来は space-between で顔が左端・
+   段階が右端に散って遠すぎた。コンディション表の .cond-row と
+   同じ中央寄せ・同じ間隔 8px に揃える）。 */
+.sb-card-row { display: flex; justify-content: center; gap: 8px; padding: 1px 0 0; font-size: 16px; }
 .sb-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-card-stage { font-weight: 700; white-space: nowrap; }
 .sb-card-none { color: var(--muted); font-size: 16px; padding-top: 2px; }
@@ -1197,7 +1201,7 @@ input, textarea, select { font-size: 16px; }
 /* マップのマス: 種類の色（地・枠・アイコン・ラベル）と状態の見分け
    解放済み=種類の色が full / 未解放=灰色の破線（種類の色は出さない） /
    処理済み=完全にグレーアウトして沈める（「済」ピルは廃止） /
-   次に処理できるマス=金の枠が点滅する */
+   解放可能なマス=菫の枠が点滅する（候補全部。2026-11-27 案A） */
 .square.sq-battle { border-color: rgba(229, 62, 62, 0.55); background: rgba(229, 62, 62, 0.13); }
 .square.sq-battle .sq-label, .square.sq-battle .sq-icon { color: #f2a49d; }
 .square.sq-boss { border-color: var(--sq-boss); background: rgba(131, 71, 124, 0.25); }
@@ -1494,6 +1498,17 @@ input, textarea, select { font-size: 16px; }
 /* メンバー候補ビュー: 需要・予定の事情 */
 .cand-sub { font-size: 12px; color: var(--danger-warn); margin-top: 2px; }
 
+/* 前回の記録の印（版185）: 明るい灰色の座布団チップ。黄色（需要・
+   危険）と菫（有効・選択）とは意味をぶつけないため色味は持たせない。
+   地（明るい灰色）と文字（濃い色）の作りはコンディションのチップ
+   （.cond-0〜3 の明るい地＋#14161c の文字）に揃える。事実の表示だけ
+   で、警告扱いにはしない。 */
+.cand-past-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.cand-past-chip {
+  background: #c9ccd4; color: #14161c; border-radius: 999px;
+  padding: 2px 8px; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+
 /* 探索シートの第一画面: 結果の言葉を1文大きく（ラベル表は頭に置かない） */
 .sheet-head-result { font-size: 24px; font-weight: 800; line-height: 1.4; margin: 6px 0 10px; }
 /* 数字の前提は1行のラベルとして（段落にしない） */
@@ -1729,6 +1744,30 @@ input, textarea, select { font-size: 16px; }
 .reishou-marks { display: block; margin-top: 2px; }
 .reishou-marks .reishou-mark { margin-left: 0; margin-right: 3px; }
 .reishou-marks .reishou-mark:last-child { margin-right: 0; }
+/* 系譜の発動表示（2026-11-29）: 印の行と同じ作法で「霊宝 n/4」の
+   下に出す。発動の事実が色と太さで読めるようにし、タップできる
+   時はその旨を下線で示す。 */
+.reishou-lineage-line {
+  display: block; margin-top: 2px; font-size: 12px; font-weight: 800;
+  color: var(--main-bright);
+}
+.reishou-lineage-line.tappable { text-decoration: underline; cursor: pointer; }
+/* 霊宝ピッカーの系譜の集計（2026-11-29）: 枠チップの下の常時固定
+   側に出す。発動中の行だけボタン（効果文への入口）。 */
+.reishou-lineage-tally { display: block; margin-top: 6px; }
+.lineage-tally-row {
+  display: block; width: 100%; text-align: left;
+  font-size: 12px; color: var(--muted); padding: 2px 0;
+}
+button.lineage-tally-row.active {
+  color: var(--main-bright); font-weight: 800; cursor: pointer;
+  background: none; border: none; text-decoration: underline;
+}
+/* 系譜の効果文シート（2026-11-29）。 */
+.lineage-info-state { font-size: 16px; font-weight: 800; margin: 6px 0; }
+.lineage-info-effect { font-size: 16px; margin: 6px 0; }
+.lineage-info-lv { font-size: 12px; color: var(--muted); }
+.lineage-info-current { font-weight: 800; }
 .reishou-spd-note { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 /* 霊宝名は単語の途中で割らない（入りきらない時は名前ごと次の行へ）。 */
 .reishou-spd-note-name { white-space: nowrap; }
@@ -1871,13 +1910,18 @@ input, textarea, select { font-size: 16px; }
 .hbomb-head { display: flex; align-items: center; gap: 8px; }
 .hbomb-head .build-section-title { margin: 0; flex: 1; padding: 6px 10px; }
 .hbomb-omakase-btn { background: var(--main); color: var(--main-text); border-color: var(--main); font-weight: 700; }
+/* おまかせの探索中表示（版187）: 菫の輪の回る印＋「計算中……」。
+   回転は transform のアニメーションなので、探索でメインスレッド
+   が塞がれている間も合成側で回り続ける。 */
+.hbomb-busy { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.hbomb-spinner { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--main-band); border-top-color: var(--main); animation: hbomb-spin 0.9s linear infinite; }
+.hbomb-busy-text { font-size: 16px; font-weight: 700; color: var(--main-bright); }
+@keyframes hbomb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .hbomb-spinner { animation: none; }
+}
 .hbomb-reset-btn { font-size: 12px; }
-.hbomb-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-.hbomb-tab.on { background: rgba(152, 124, 193, 0.28); color: #e9e2fa; border-color: rgba(152, 124, 193, 0.55); font-weight: 700; }
-.hbomb-turnbox { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
-.hbomb-control-label { font-size: 16px; color: var(--muted); }
-.hbomb-chip.on { background: rgba(152, 124, 193, 0.28); color: #e9e2fa; border-color: rgba(152, 124, 193, 0.55); font-weight: 700; }
-.hbomb-field { display: flex; flex-direction: column; gap: 6px; }
+.hbomb-field { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .hbomb-row { display: flex; gap: 6px; }
 .hbomb-enemy { flex: 1 1 0; min-width: 0; background: var(--surface-muted); border-radius: 8px; padding: 4px 6px; }
 .hbomb-enemy.is-target { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
@@ -1895,6 +1939,7 @@ input, textarea, select { font-size: 16px; }
 .hbomb-bomb.kind-heavy { border-color: var(--border); color: var(--text); }
 .hbomb-bomb.kind-ren { border-color: var(--main); color: var(--main-bright); }
 .hbomb-bomb.boosted { background: rgba(240, 112, 112, 0.16); }
+.hbomb-bomb.hypo { border-style: dashed; }
 .hbomb-debuffs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .hbomb-debuff { font-size: 12px; font-weight: 700; padding: 2px 6px; border-radius: 999px; border: 1px solid #83477c; color: #83477c; background: transparent; }
 .hbomb-debuff-popup { display: flex; flex-direction: column; gap: 6px; }
@@ -1909,13 +1954,19 @@ input, textarea, select { font-size: 16px; }
 .hbomb-popup-item-remove { font-size: 16px; font-weight: 700; color: var(--text); flex: 0 0 auto; }
 .hbomb-factor { font-size: 16px; font-weight: 600; margin: 6px 0 0; }
 .hbomb-steps { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.hbomb-step-turn { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 4px; }
 .hbomb-step { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 16px; }
 .hbomb-step.ng { border-color: var(--bad); }
-.hbomb-step-note { font-size: 12px; color: var(--main-bright); }
+.hbomb-step-no { font-size: 16px; font-weight: 700; color: var(--main-bright); flex: 0 0 auto; }
+.hbomb-step-body { display: flex; flex-direction: column; gap: 0; flex: 1; min-width: 0; }
+.hbomb-step-label { font-size: 16px; }
+.hbomb-step-move { font-size: 12px; color: var(--main-bright); }
 .hbomb-step-ng { font-size: 12px; color: var(--bad); }
-.hbomb-clock { font-size: 16px; font-weight: 600; margin: 6px 0 0; }
-.hbomb-clock.ng { color: var(--bad); }
+.hbomb-step-weight { font-size: 12px; color: var(--muted); flex: 0 0 auto; }
+.hbomb-conclusion { font-size: 16px; font-weight: 700; margin: 8px 0 0; }
+.hbomb-hypo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.hbomb-hypo-label { font-size: 12px; color: var(--muted); }
+.hbomb-hypo-input { width: 5em; font-size: 16px; }
+.hbomb-hypo-btn { font-size: 16px; font-weight: 700; }
 .hbomb-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .hbomb-action { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 8px; flex: 1 1 44%; min-width: 0; }
 .hbomb-action.disabled { opacity: 0.45; }
@@ -1951,6 +2002,7 @@ input, textarea, select { font-size: 16px; }
 .kyoen-chip-label { font-size: 12px; font-weight: 700; white-space: nowrap; }
 .kyoen-chip-sub { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .kyoen-terrain { font-size: 16px; font-weight: 600; margin: 8px 0 0; }
+.kyoen-terrain-note { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
 .kyoen-event { font-size: 16px; font-weight: 600; margin: 6px 0 0; }
 .kyoen-reserve { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
 /* 敷き直しの選択肢は折り返さず1行の横スクロールにして、区画の
