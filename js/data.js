@@ -118,6 +118,13 @@ export function createDataLoader(baseUrl, fetchFn) {
     loadReishou() {
       return load(`reishou.v${DATA_VERSION}.json`);
     },
+    // 系譜の定義（系譜名 → Lv1/Lv2の効果文・対応スタイル・注記。
+    // 正本は corpus-reishou/_lineages.json、生成は
+    // pipeline/generate-lineages.mjs）。発動の判定そのものは
+    // mechanics.js が持ち、ここは効果文を引くためだけに読む。
+    loadLineages() {
+      return load(`lineages.v${DATA_VERSION}.json`);
+    },
     // 著述データ（M4。ボスは著述＋Wiki照合済み、通常敵も同形式）。
     // 著述のある敵では導出より著述を正とする。
     loadBossTactics() {
