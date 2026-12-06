@@ -234,7 +234,9 @@ function spdSegSpan(seg) {
 }
 // 確認表示の枠用（縦に積む形）。印は builder.js と同じく「霊宝
 // n/4」の下の決まった行に出す（全体構成 問題12、2026-11-27）。
-function reishouSummaryNode(summary) {
+// 系譜の発動表示（2026-11-29）も同じ作法で、タップで効果文へ進む
+// （onLineageTap がある時だけ）。
+function reishouSummaryNode(summary, onLineageTap) {
   const s = summary || { count: 0, max: 4, special: false, bond: false, spdNotes: [] };
   const wrap = el('div', 'slot-reishou');
   const head = el('span', 'reishou-summary-head', `霊宝 ${s.count}/${s.max || 4}`);
@@ -244,6 +246,17 @@ function reishouSummaryNode(summary) {
     if (s.special) marks.append(el('span', 'reishou-mark', '専'));
     if (s.bond) marks.append(el('span', 'reishou-mark', '絆'));
     wrap.append(marks);
+  }
+  if (s.lineage) {
+    const lin = el('span', 'reishou-lineage-line', `系譜『${s.lineage.name}』Lv${s.lineage.level}`);
+    if (typeof onLineageTap === 'function') {
+      lin.classList.add('tappable');
+      lin.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        onLineageTap();
+      });
+    }
+    wrap.append(lin);
   }
   for (const note of s.spdNotes || []) {
     // 狭い枠では数値（色つき）が先に目に入る並び（builder.js と同じ）。
@@ -768,8 +781,12 @@ export function buildSquareSheet(vm, cb) {
   // 値打ちの判定（M3・拡張1）: 取得量の見込み（能力上昇マス）と
   // 判断材料を置き、割に合わないと導出できる場合だけ判定文を出す。
   // 戦闘マスでは「勝つと開く能力上昇マス」の材料行が来る。
-  if (vm.worth) {
-    const sec = section('期待度と効果の関係');
+  // 見出しは VM が持つ（能力上昇マス=「期待度と効果の関係」、
+  // 戦闘マス=「勝つと開くマス」）。中身が空なら節自体を出さない
+  // （見出しだけの節を作らないための防衛）。
+  if (vm.worth
+    && (vm.worth.outlookLines.length > 0 || vm.worth.noteLines.length > 0 || vm.worth.verdict)) {
+    const sec = section(vm.worth.title);
     for (const line of vm.worth.outlookLines) sec.append(el('p', 'worth-outlook', line));
     for (const line of vm.worth.noteLines) sec.append(el('p', 'sheet-note', line));
     if (vm.worth.verdict) sec.append(el('p', 'worth-verdict', vm.worth.verdict));
@@ -904,8 +921,9 @@ export function buildSquareSheet(vm, cb) {
       if (e.immuneText) block.append(el('p', 'counter-immune', `無効: ${e.immuneText}`));
       sec.append(block);
     }
-    // 耐性一覧（2026-11-26 判断）: マス単位で1つの表。行 = 状態
-    // 異常・効果の項目、列 = 敵（本体＋取り巻き）。セルは記号
+    // 耐性一覧（2026-11-26 判断）: 選択中の敵グループ（種）に
+    // ついて1つの表。行 = 状態異常・効果の項目、列 = その種の敵
+    // （本体＋取り巻き）。セルは記号
     // だけ（段階の名前は画面に出さない）。記号の色は要約行と
     // 同じ役割: ◎ = 赤、△・×・無効 = 青、○ = 無色。アコーディ
     // オンの既定は閉、開閉はシート単位で保持する。
@@ -980,7 +998,11 @@ export function buildSquareSheet(vm, cb) {
       if (slot.buffText) cell.append(el('div', 'slot-buff fit-x', `塔効果: ${slot.buffText}`));
       // 霊宝の表示（2026-11-19 圧縮形）: 個数＋専用印＋素早さ分
       // だけ。名前の全列挙はしない（編成エディタの枠と同じ形）。
-      if (slot.reishouSummary) cell.append(reishouSummaryNode(slot.reishouSummary));
+      if (slot.reishouSummary) {
+        cell.append(reishouSummaryNode(slot.reishouSummary,
+          typeof cb.onLineageTap === 'function'
+            ? () => cb.onLineageTap(slot) : undefined));
+      }
       grid.append(cell);
     }
     sec.append(grid);
@@ -1798,6 +1820,14 @@ export function buildExploreCandidates(vm, cb) {
       const meta = el('div', 'cand-meta', `${row.meta}／`);
       meta.append(el('span', `sc-${row.stage}`, row.stageLabel));
       btn.append(meta);
+      // 前回の記録の印（版185）: 明るい灰色の座布団チップで2種を並べる。
+      if (Array.isArray(row.pastMarks) && row.pastMarks.length > 0) {
+        const marks = el('div', 'cand-past-marks');
+        for (const label of row.pastMarks) {
+          marks.append(el('span', 'cand-past-chip', label));
+        }
+        btn.append(marks);
+      }
       if (row.sub) btn.append(el('div', 'cand-sub', row.sub));
     } else {
       btn.append(el('div', 'cand-name', row.name));
