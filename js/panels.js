@@ -1066,9 +1066,10 @@ export function buildImportConfirmView(vm, cb) {
 
 // ---- 月の締めの確認（原則9） ----
 // 締める前に、残るもの（過去のランとして保存される記録）とリセット
-// されるものを示す確認を挟む。
+// されるものを示す確認を挟む。記録は端末の中だけにあるため、締めの
+// ついでに書き出せる道もここに置く（2026-12-01、マスター承認）。
 // vm: { statsText }（今のランの戦績の要約）
-// cb: { onConfirm, onCancel }
+// cb: { onConfirm, onConfirmExport, onCancel }
 export function buildCloseMonthConfirmView(vm, cb) {
   const wrap = el('div', 'close-month-confirm');
   wrap.append(el('h2', 'sheet-title', '月の締めの確認'));
@@ -1077,9 +1078,14 @@ export function buildCloseMonthConfirmView(vm, cb) {
     '残るもの: 今のランの戦績は「過去のラン」として保存され、翌月、同じマスで前回の記録として出ます。'));
   wrap.append(el('p', 'sheet-note',
     'リセットされるもの: コンディション・塔破力・マスの解放状態は、新しいランで初期化されます。'));
+  wrap.append(el('p', 'sheet-note',
+    '記録はこの端末の中だけにあります。書き出しておくと、端末を替えても引き継げます。'));
   const confirmBtn = el('button', 'btn-close-month-confirm', '締めて新しいランを始める');
   confirmBtn.addEventListener('click', cb.onConfirm);
   wrap.append(confirmBtn);
+  const exportBtn = el('button', 'btn-close-month-export', '書き出してから締める');
+  exportBtn.addEventListener('click', cb.onConfirmExport);
+  wrap.append(exportBtn);
   const cancelBtn = el('button', 'btn-close-month-cancel', 'やめる');
   cancelBtn.addEventListener('click', cb.onCancel);
   wrap.append(cancelBtn);

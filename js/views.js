@@ -461,7 +461,8 @@ export function outlookText(outlook, hasRecords = false) {
 
 // ---- マップ（M1） ----
 // floorEntry: tower-structure の階データ。states: Map squareId -> 'done'|'open'|'locked'
-// nextId: 次に処理できるマス（点滅させる）。無ければ null。
+// nextId: 次に処理できるマスの代表（初期スクロール位置用）。無ければ null。
+// nextIds: 点滅させるマス全部（解放可能な候補）。省略時は nextId の1つだけが点滅する。
 export function squareLabel(def) {
   if (!def) return '';
   switch (def.type) {
@@ -611,7 +612,8 @@ function positionMapScroll(scroller, floorEntry, startCell, nextCell) {
   });
 }
 
-export function renderMap(root, { floorEntry, adjacency, states, viewOnly, onTapSquare, nextId = null }) {
+export function renderMap(root, { floorEntry, adjacency, states, viewOnly, onTapSquare, nextId = null, nextIds = null }) {
+  const blinkIds = nextIds != null ? new Set(nextIds) : (nextId != null ? new Set([nextId]) : null);
   clear(root);
   const wrap = el('div', 'map-wrap');
   const grid = floorEntry.layoutGrid;
@@ -688,6 +690,7 @@ export function renderMap(root, { floorEntry, adjacency, states, viewOnly, onTap
   gridEl.style.gridTemplateRows = `repeat(${rows}, 56px)`;
   let startCell = null;
   let nextCell = null;
+  let firstBlinkCell = null;
   for (const [id, p] of pos) {
     const def = floorEntry.squares[id];
     const state = states.get(id) || 'locked';
@@ -699,7 +702,7 @@ export function renderMap(root, { floorEntry, adjacency, states, viewOnly, onTap
       const styleCls = { R: ' sqr-rush', C: ' sqr-counter', B: ' sqr-burst' }[def.style];
       if (styleCls) subCls += styleCls;
     }
-    const isNext = nextId != null && id === nextId && state === 'open';
+    const isNext = blinkIds != null && blinkIds.has(id) && state === 'open';
     const cell = el('button', `square sq-${def.type}${subCls} state-${state}${viewOnly ? ' view-only' : ''}${isNext ? ' sq-next' : ''}`);
     cell.style.gridColumn = String(p.col + 1);
     cell.style.gridRow = String(p.row + 1);
@@ -712,9 +715,13 @@ export function renderMap(root, { floorEntry, adjacency, states, viewOnly, onTap
     if (subText) cell.append(el('span', 'sq-sub', subText));
     cell.addEventListener('click', () => onTapSquare(id));
     if (def.type === 'start') startCell = cell;
-    if (isNext) nextCell = cell;
+    // スクロール位置の目当ては代表の1マス（nextId）。代表が無ければ
+    // 点滅する最初のマスで代用する。
+    if (id === nextId && state === 'open') nextCell = cell;
+    if (isNext && !firstBlinkCell) firstBlinkCell = cell;
     gridEl.append(cell);
   }
+  if (!nextCell) nextCell = firstBlinkCell;
   stage.append(gridEl);
   scroller.append(stage);
   wrap.append(scroller);

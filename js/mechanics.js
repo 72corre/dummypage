@@ -555,28 +555,69 @@ export function enemyMechanicNotes(input) {
 // 霊宝の固定値まで（オーブや特性の割合補正・コンディションは
 // 数えない）。Lv は点穴・エレキと同じく星6の標準の70。
 
-// 系譜のレベル: 装備中の同系譜ポイントの合計が10以上でLv1、
-// 20以上でLv2。ポイントは霊宝マスタの lineagePoints（corpus-
-// reishou の各レコードが正本）。
-export function lineageLevel(totalPoints) {
-  if (typeof totalPoints !== 'number' || totalPoints < 10) return 0;
-  return totalPoints >= 20 ? 2 : 1;
+// 系譜の発動条件（マスター提示の仕様、2026-11-29）: 同じ系譜の
+// 霊宝を3つ以上装備し、かつ系譜ポイントの合計が Lv1=30p以上 /
+// Lv2=65p以上で発動する。両方を満たす必要がある。ポイントは
+// 霊宝マスタの lineagePoints（corpus-reishou の各レコードが正本。
+// 金: 小5/中10/大15、鉑: 小15/中20/大25）。4つの匣のうち3つを
+// 使うため、同時に発動できる系譜は1つだけ。
+// （旧実装は「10pでLv1・20pでLv2」で個数条件も見ておらず誤り
+// だった。2026-11-29 のフライトで正しい条件に直した。）
+export const LINEAGE_MIN_COUNT = 3;
+export const LINEAGE_LV1_POINTS = 30;
+export const LINEAGE_LV2_POINTS = 65;
+
+export function lineageLevel(count, totalPoints) {
+  if (typeof count !== 'number' || typeof totalPoints !== 'number') return 0;
+  if (count < LINEAGE_MIN_COUNT) return 0;
+  if (totalPoints >= LINEAGE_LV2_POINTS) return 2;
+  if (totalPoints >= LINEAGE_LV1_POINTS) return 1;
+  return 0;
+}
+
+// 装備中の霊宝の系譜ごとの集計（個数と合計ポイント）。
+// equipped: [{ lineage, lineagePoints }]（霊宝マスタの行）。
+// 並びは個数の多い順、同数なら合計ポイントの多い順。
+export function lineageTallies(equipped) {
+  const byName = new Map();
+  for (const r of equipped || []) {
+    if (!r || !r.lineage) continue;
+    const cur = byName.get(r.lineage) || { lineage: r.lineage, count: 0, points: 0 };
+    cur.count += 1;
+    if (typeof r.lineagePoints === 'number') cur.points += r.lineagePoints;
+    byName.set(r.lineage, cur);
+  }
+  return [...byName.values()]
+    .sort((a, b) => (b.count - a.count) || (b.points - a.points));
 }
 
 // 装備中の霊宝から、系譜の効果量を引くための材料。
-// equipped: [{ lineage, lineagePoints }]（霊宝マスタの行）。
 // 一心は点穴の上限への加算（Lv1: +20、Lv2: +40。_lineages.json）、
 // 地裂は破断ダメージの上昇率（Lv1: +20%、Lv2: +40%）。
 export function lineageBonusOf(equipped, lineageName) {
-  let points = 0;
-  let found = false;
-  for (const r of equipped || []) {
-    if (!r || r.lineage !== lineageName) continue;
-    found = true;
-    if (typeof r.lineagePoints === 'number') points += r.lineagePoints;
+  const t = lineageTallies(equipped).find((x) => x.lineage === lineageName);
+  if (!t) return { level: 0, points: 0, count: 0 };
+  return { level: lineageLevel(t.count, t.points), points: t.points, count: t.count };
+}
+
+// 発動中の系譜（あれば1つ）。style はメギドのスタイル、
+// stylesByLineage は系譜名 → 対応スタイルの配列（生成データ
+// lineages.v1.json）。系譜には対応スタイルがあり、霊宝マスタの
+// 装備可否だけでは対応外スタイルのメギドが同系譜を3つ以上装備
+// できてしまう（実データで15件: 水心・寄生・光芒の霊宝が全
+// スタイル装備可）。その場合は発動しないものとして判定する
+// （stylesByLineage が無い呼び出しではスタイル条件を課さない）。
+export function activeLineage(equipped, style, stylesByLineage) {
+  for (const t of lineageTallies(equipped)) {
+    const level = lineageLevel(t.count, t.points);
+    if (level === 0) continue;
+    if (stylesByLineage && style) {
+      const styles = stylesByLineage.get(t.lineage);
+      if (Array.isArray(styles) && !styles.includes(style)) continue;
+    }
+    return { name: t.lineage, level, points: t.points, count: t.count };
   }
-  if (!found) return { level: 0, points: 0 };
-  return { level: lineageLevel(points), points };
+  return null;
 }
 
 export function isshinCapBonus(equipped) {
