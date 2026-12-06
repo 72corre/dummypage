@@ -9,8 +9,12 @@
 //   地形ダメージ = （炎上発生者の攻撃力 ＋ 狂炎付与者Lv×10×火ダメージ回数）
 //                  × 地形倍率 × 地形ダメージ補正
 // - 地形倍率は元の炎上のものが引き継がれる（どの炎上を敷くかで決まる）。
-// - 狂炎では地形ダメージ補正に +100%（補正 = 1 + 1 + 発生者が ME 等で
-//   持つ地形ダメージ補正。補正の ME 分は VM 側で合算して渡す）。
+// - 狂炎では地形ダメージ補正に +100%（補正 = 1 + 1 + 発生者が ME や
+//   装備オーブで持つ地形ダメージ補正。ME 分・オーブ分は VM 側で
+//   合算して渡す。2026-11-29 にオーブ分を追加）。
+// - 地形の持続ターン+1（オーブ特性・ME 枠効果）: 最初に地形を貼る
+//   時だけ、VM が地形決定の duration に +1 して渡す。上書きでは
+//   足し直さない（エンジンは渡された duration をそのまま使う）。
 // - 火ダメージ回数の上昇は累計50回が上限。
 // - 効果ターンの延長は1ターンに3回まで。狂炎にした瞬間は延長されない。
 //   ただし延長は2系統あり、この上限は「炎ダメージによる延長」だけの
@@ -133,6 +137,37 @@ const FORECAST_MAX_TURNS = 60;
 export function terrainDamage({ applierAtk, converterLv = CONVERTER_LEVEL, count, mult, correction }) {
   const c = Math.max(0, Math.min(count, COUNT_CAP));
   return Math.floor((applierAtk + converterLv * 10 * c) * mult * correction);
+}
+
+// ---- 地形まわりの補正材料（原文照合、2026-11-29） ----
+// 地形の持続ターン+1 と、オーブの地形ダメージ上昇。材料は ID では
+// なく原文の文面から作る（VM が発生者の装備オーブの特性文と、
+// リーダー ME の枠効果文をここへ通す）。
+// - 持続+1: オーブ「アーティ」「ベイグラント」の特性と、一部の
+//   ME 枠効果にある「地形の持続ターンが+1される」。効くのは最初に
+//   地形を貼った時だけで、上書きで持続が入れ替わる時は足し直さ
+//   ない（マスター提示のルール。足すのは VM の地形決定だけ）。
+// - 地形ダメージ上昇: オーブ特性「装備者の地形ダメージが○%(○%)
+//   上昇する」。ツールはオーブのレベルを持たないため、最大強化側
+//   （括弧内）の値を使う（オーブは基本育っている方で計算する
+//   ユーザー裁定 2026-11-19、素早さ補正と同じ作法）。
+export function orbTraitTerrainDurationPlus(traitText) {
+  return typeof traitText === 'string' && traitText.includes('地形の持続ターンが+1される');
+}
+
+export function meEffectTerrainDurationPlus(effectText) {
+  return typeof effectText === 'string' && effectText.includes('地形の持続ターンが+1される');
+}
+
+const widthNum = (s) => Number(String(s).replace(/[０-９]/g,
+  (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+
+export function orbTraitTerrainDamagePct(traitText) {
+  if (typeof traitText !== 'string') return 0;
+  const m = traitText.match(/装備者の地形ダメージが([0-9０-９]+(?:\.[0-9０-９]+)?)[%％]\(([0-9０-９]+(?:\.[0-9０-９]+)?)[%％]\)上昇/);
+  if (m) return widthNum(m[2]) / 100;
+  const single = traitText.match(/装備者の地形ダメージが([0-9０-９]+(?:\.[0-9０-９]+)?)[%％]上昇/);
+  return single ? widthNum(single[1]) / 100 : 0;
 }
 
 // クラス補正（位置に対してかかる。ダメージ計算の正本どおり）。

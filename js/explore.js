@@ -10,7 +10,7 @@
 // 探索のパーティは最大3体（research/tower-system-wiki.md）。
 // DOM・保存には触れない。
 
-import { CONDITION_STAGES, STAGE_FAINTED, BUFF_SUBTYPES, BUFF_STAT_BY_SUBTYPE, BUFF_STAT_LABEL, STYLE_ORDER, STYLE_NAME, DMG_TYPE_LABEL, DMG_TYPE_ORDER } from './derive.js';
+import { CONDITION_STAGES, STAGE_FAINTED, BUFF_SUBTYPES, BUFF_STAT_BY_SUBTYPE, BUFF_STAT_LABEL, STYLE_ORDER, STYLE_NAME, DMG_TYPE_LABEL, DMG_TYPE_ORDER, BONUS_DMG_TYPE_ORDER } from './derive.js';
 import { resolveMegidoStats, savedLevelOf } from './stats.js';
 
 export const EXPLORE_PARTY_MAX = 3;
@@ -639,9 +639,11 @@ export function resultFormVm({ explorationModel, def, boxes, form }) {
     const powerEff = effBonusValue(form.bonusPower, cands.powerAmounts);
     const bonusIncomplete = (form.bonusDmg && dmgEff == null) || (form.bonusPower && powerEff == null);
     const hasBonus = dmgEff != null || powerEff != null;
-    // ダメージ上昇ボーナスの種別（単体・範囲・列・全体）。結果画面に
-    // 出た種別を写し取る。未指定（旧い途中状態）は単体として扱う。
-    const dmgType = form.bonusDmg && DMG_TYPE_ORDER.includes(form.bonusDmg.dmgType)
+    // ダメージ上昇ボーナスの種別（単体・範囲の2択）。結果画面に
+    // 出た種別を写し取る。未指定、および2択に無い旧い途中状態
+    // （列・全体）は、フォーム上は単体として扱う（記録済みのランの
+    // 読み取りは derive 側で従来どおり4種を扱う）。
+    const dmgType = form.bonusDmg && BONUS_DMG_TYPE_ORDER.includes(form.bonusDmg.dmgType)
       ? form.bonusDmg.dmgType : 'single';
     let missingText = null;
     if (!stat) missingText = '上がったステータスを選んでください';
@@ -688,10 +690,10 @@ export function resultFormVm({ explorationModel, def, boxes, form }) {
       customActive: lineState.custom || nums.length === 0,
       customValue: lineState.value,
       noCandidates: nums.length === 0,
-      // ダメージ上昇の行だけ、種別の選択肢（単体・範囲・列・全体）と
+      // ダメージ上昇の行だけ、種別の選択肢（単体・範囲の2択）と
       // 選択中の種別名を持つ。結果の文はこの種別で組み立てる。
       ...(kind === 'bonusDmg' ? {
-        dmgTypeChips: DMG_TYPE_ORDER.map((code) => ({
+        dmgTypeChips: BONUS_DMG_TYPE_ORDER.map((code) => ({
           code, label: DMG_TYPE_LABEL[code], selected: dmgType === code,
         })),
         dmgTypeLabel: DMG_TYPE_LABEL[dmgType],
@@ -772,8 +774,8 @@ export function resultFormFromOp({ explorationModel, def, boxes, op }) {
   return form;
 }
 
-// スタイル別の疲労の偏り（ランダム回復など、対象スタイルが結果で決まるマスの
-// 賭けの中身）。tired は絶好調より悪い（回復の対象になる）人数、fainted は気絶。
+// スタイル別の疲労の偏り（ランダム回復など、対象スタイルが塔開始時の
+// 抽選で決まるマスの賭けの中身）。tired は絶好調より悪い（回復の対象になる）人数、fainted は気絶。
 export function styleFatigueSkew({ megidoBasics, owned, conditionOf }) {
   const order = ['ラッシュ', 'カウンター', 'バースト'];
   const rows = new Map(order.map((style) => [style, { style, tired: 0, fainted: 0 }]));

@@ -265,6 +265,68 @@ export function megidoUsage(structure, opsList) {
     .sort((a, b) => b.count - a.count || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// マスの属する階（構造から引く）。見つからなければ null。
+function floorOfSquare(structure, squareId) {
+  for (const fd of structure.floors || []) {
+    if (fd.squares && fd.squares[squareId]) return fd.floor;
+  }
+  return null;
+}
+
+// 前回のランで、このマスの探索に出したメンバー（探索ピッカーの印の
+// 材料、版185）。対象はアーカイブ済みランだけ（今のランの使用は
+// コンディションで見えているため数えない）。新しいランから遡り、
+// このマスの探索記録を持ち、メンバーが記録されている最初のランの
+// その探索（複数あれば最後）のメンバーを返す。記録が無ければ空。
+// members の無い旧い記録からは推測で埋めない（megidoUsage と同じ方針）。
+// 戻り値: Set<メギドID>
+export function pastRunExploreMembers(structure, runs, squareId) {
+  const ids = new Set();
+  const list = runs || [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const entries = runEntries(structure, list[i].ops || [])
+      .filter((e) => e.kind === 'explore' && e.squareId === squareId);
+    const last = entries[entries.length - 1];
+    if (last && last.members.length > 0) {
+      for (const id of last.members) if (id) ids.add(id);
+      break;
+    }
+  }
+  return ids;
+}
+
+// 前回のランで、このマスから次のコンディション回復マスまでの区間に
+// ある戦闘・ボスのマスで編成に入っていたメンバー（探索ピッカーの
+// 印の材料、版185）。区間の終わりの階は需要（型4）の範囲と同じ
+// 定義で、呼び出し側が demandRangeEndFloor で求めて渡す（回復の先は
+// 含めない）。対象はアーカイブ済みランだけ。新しいランから遡り、
+// 区間内の戦闘でメンバーが記録されている最初のランについて、その
+// ランの区間内の全戦闘のメンバーを集めて返す。メンバーが記録されて
+// いない戦闘は寄与しない（編成 ID からは復元しない。当時の編成の
+// 中身と一致する保証が無いため）。記録が無ければ空。
+// 戻り値: Set<メギドID>
+export function pastRunSegmentBattleMembers(structure, runs, squareId, rangeEndFloor) {
+  const ids = new Set();
+  const fromFloor = floorOfSquare(structure, squareId);
+  if (fromFloor === null || rangeEndFloor == null) return ids;
+  const list = runs || [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const found = new Set();
+    for (const e of runEntries(structure, list[i].ops || [])) {
+      if (e.kind !== 'battle') continue;
+      if (e.floor < fromFloor || e.floor > rangeEndFloor) continue;
+      const def = squareDef(structure, e.squareId);
+      if (!def || (def.type !== 'battle' && def.type !== 'boss')) continue;
+      for (const id of e.members) if (id) found.add(id);
+    }
+    if (found.size > 0) {
+      for (const id of found) ids.add(id);
+      break;
+    }
+  }
+  return ids;
+}
+
 // 自分のペースの内訳（コンディション画面の下部。M1 の見通しの根拠）。
 // derived は deriveRun の結果。消費ペースは見通しと同じ定義
 // （踏破した階の消費合計 ÷ 踏破した階数）。

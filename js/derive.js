@@ -20,9 +20,13 @@ export const LAST_FLOOR = 35;
 export const BUFF_CAPS = { hp: 30, atk: 30, def: 50 };
 export const BUFF_STAT_LABEL = { hp: 'HP', atk: '攻撃力', def: '防御力', dmg: 'ダメージ上昇' };
 // ランダムボーナスのダメージ上昇の種別（ゲームの結果画面の言葉）。
-// 現行の単体・範囲に列・全体を加えた4種（2026-11-25 マスター指示）。
+// ラベルと並びは4種を持つが、これは4択だった時期に記録されたランの
+// 読み取りと内訳表示のため。入力で選べるのは単体・範囲の2種だけ
+// （2026-12-02 マスター訂正: 追加効果のダメージ追加は単体/範囲の2択）。
 export const DMG_TYPE_LABEL = { single: '単体', range: '範囲', row: '列', all: '全体' };
 export const DMG_TYPE_ORDER = ['single', 'range', 'row', 'all'];
+// 入力フォームで選べる種別（単体・範囲の2択）。
+export const BONUS_DMG_TYPE_ORDER = ['single', 'range'];
 // ダメージ上昇の種別ごとの内訳（totals.dmgTypes から）。単体以外の
 // 蓄積がある場合だけ種別ごとに出すための材料で、内訳が無い（種別を
 // 記録していない材料）か単体だけの場合は null を返し、表示は従来の
@@ -766,10 +770,11 @@ export function styleUsage(structure, derived, megidoBasics) {
   });
 }
 
-// 次に処理できるマス（マップの点滅用。棚卸し 2-3 の現行挙動の引き継ぎ）:
+// 次に処理できるマスの代表（マップの初期スクロール位置用）:
 // 解放可能で未処理のマスのうち、開始マスからボスへの最短路上にあるものを
 // 優先し、その中で開始マスに最も近いもの。最短路上に候補が無ければ、
 // 開始マスに最も近い解放可能なマス。候補が無ければ null。
+// 点滅の対象は候補全部（nextSquareIds）で、この関数はその代表を返す。
 export function nextSquareId(structure, cleared, floor) {
   const fd = floorData(structure, floor);
   if (!fd) return null;
@@ -801,4 +806,14 @@ export function nextSquareId(structure, cleared, floor) {
   const onPath = sorted.find((id) => total != null && fromStart.has(id) && fromBoss.has(id)
     && fromStart.get(id) + fromBoss.get(id) === total);
   return onPath || sorted[0];
+}
+
+// 点滅させるマス全部: その階の、開始マス以外で解放可能（open）なマス。
+// 2026-11-27 のマスター決定（案A）で、代表1つだけの点滅から候補全部の
+// 点滅に変えた。並びはその階のマス定義順（表示側は集合として使う）。
+export function nextSquareIds(structure, cleared, floor) {
+  const fd = floorData(structure, floor);
+  if (!fd) return [];
+  return Object.keys(fd.squares).filter((id) => fd.squares[id].type !== 'start'
+    && squareState(structure, cleared, id) === 'open');
 }

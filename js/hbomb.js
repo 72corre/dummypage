@@ -1,3 +1,5 @@
+import { ME_SLOT_KEYS } from './counter.js';
+
 // Hボムプランナーの計算エンジン（2026-11-19 実装フライト）。
 // 場の状態（各敵のボム）と手の並びだけを入力にし、表示される数値は
 // すべてここから再生計算する。ダメージ式は公式の要素で組み、
@@ -60,10 +62,8 @@
 //   枠で、同枠とは加算（corpus-status/ダメージ計算.json）。
 //   そのため起爆ダメージのダメージ補正へ、ボムの上昇分と加算で
 //   入れる（錬の波及では枠ごと0.5倍）。
-// - 弱体は起爆の瞬間に有効なものだけを数える。ターン数モード
-//   では適用ターンと持続から有効範囲を判定し、切れたものは
-//   数えない。錬モード（構成）には時計が無いため、構成に含まれ
-//   る弱体は全て有効として扱う。
+// - 弱体は時計が無いので、構成に含まれる弱体は全て有効として
+//   扱う（旧ターン数モードは 2026-11-28 の作り替えで廃止）。
 // - 弱体の1回ルール（ユーザー決定）: 独立した弱体付与の行動
 //   （ボム行動に付随しないもの）は、対象の敵にその種類が既に
 //   付いていれば付け直せない（checkAction が「弱体済み」を返す。
@@ -76,8 +76,7 @@
 //   行動か）を刻む。逐次条件（前段が条件の状態を付ける行動の
 //   後段）は生成時に索引へ含めてあるため、エンジンは付着を
 //   そのまま集合として数える（虚弱の種類数は集合の種類数）。
-//   付着は removeDebuff で1件ずつ取り除ける（錬モードの場が
-//   対象。ターン数モードでは発生源の手を取り除くことで消える）。
+//   付着は removeDebuff で1件ずつ取り除ける。
 // - 種類だけの行動（攻撃力低下・状態異常など、防御力低下でも
 //   虚弱でもないもの）は、虚弱の数えにしか効かないため、編成に
 //   虚弱の手が無い場合はおまかせ・パレットの候補から外す。
@@ -85,20 +84,18 @@
 // 解決した形で判定・適用する。Lvの上がり方は levelMode で、
 // 'use' は発生源ごとの使用回数（場の useCounts）、'turn' は
 // 適用ターンの番号（アガリアレプトの覚醒スキルだけ。コーパスの
-// 注記「ターン経過でLv上昇」）。錬モードは時計が無いため、
-// 'turn' 型は到達しうる最大Lvで解決する（構成は例示のため）。
+// 注記「ターン経過でLv上昇」）。時計は無いため、'turn' 型は
+// 到達しうる最大Lvで解決する（構成は例示のため）。
 // 重複付与（stacks、サルガタナスのスキル専用霊宝版）: 原文
 // 「この効果は重複して付与される」に従い、同じ発生源でも
 // 上書きせず付け足す（弱体済みの1回ルールも適用しない）。
 // 特性の手（free、シャミハザRの特性ボム）: 誰かのアタックに
-// 付随する発生のため、ターン数モードで手数も覚醒ゲージも
-// 消費しない。
+// 付随する発生のため、重さは0として数える。
 
 export const PLACER_LEVEL = 70; // 付与者Lvは星6・Lv70を基準にする
 export const MAX_BOMBS_PER_ENEMY = 3;
 export const REN_MULT_CAP = 50;
 export const REN_COUNT_CAP = 30;
-export const HANDS_PER_TURN = 5;
 
 const KIND_LABEL = { fast: '速', heavy: '重', ren: '錬' };
 export const bombKindLabel = (kind) => KIND_LABEL[kind] || kind;
@@ -326,30 +323,26 @@ export function effectiveAction(field, ctx, turn = 0) {
 
 // ---- 弱体の状態 ----
 // 敵の debuffs: [{ key, type, pct, appliedTurn, turns, byName,
-//   medium, actionName, hand? }]
+//   medium, actionName }]
 // key は発生源（能力×使用者）。同じ発生源の同じ種類は上書き、
 // 異なる発生源は共存する（防御力低下は合計が効く）。byName・
 // medium・actionName は発生源の表示用（ポップアップの一覧）。
-// hand はターン数モードの再生で付けた手の番号（発生源の手を
-// 特定するため。錬モードの場には無い）。
-// atTurn が数値なら、そのターンに有効なものだけを返す
-// （適用ターンから持続ターンの間）。null なら全て有効
-// （錬モードの構成に時計は無いため）。
-export function activeDebuffs(enemy, atTurn = null) {
-  const list = enemy.debuffs || [];
-  if (typeof atTurn !== 'number') return list;
-  return list.filter((d) => d.appliedTurn <= atTurn && atTurn < d.appliedTurn + d.turns);
+// appliedTurn / turns は索引由来の記録として保持するだけで、
+// 時計は無いため有効範囲の判定には使わない（置いた弱体は
+// 全部効いているものとして数える）。
+export function activeDebuffs(enemy) {
+  return enemy.debuffs || [];
 }
 
-export function defDownTotal(enemy, atTurn = null) {
-  return activeDebuffs(enemy, atTurn)
+export function defDownTotal(enemy) {
+  return activeDebuffs(enemy)
     .filter((d) => d.type === '防御力低下')
     .reduce((s, d) => s + (d.pct || 0), 0);
 }
 
-export function effectiveDef(enemy, atTurn = null) {
+export function effectiveDef(enemy) {
   if (typeof enemy.def !== 'number') return enemy.def;
-  const total = defDownTotal(enemy, atTurn);
+  const total = defDownTotal(enemy);
   if (!total) return enemy.def;
   return Math.max(0, Math.floor(enemy.def * (1 - total)));
 }
@@ -360,14 +353,14 @@ export const WEAK_PER_TYPE = 0.3;
 
 // 虚弱が付いている敵に付いている、弱体・状態異常の種類数
 // （虚弱自身は数えない）。虚弱が無ければ 0。
-export function weakTypeCount(enemy, atTurn = null) {
-  const act = activeDebuffs(enemy, atTurn);
+export function weakTypeCount(enemy) {
+  const act = activeDebuffs(enemy);
   if (!act.some((d) => d.type === '虚弱')) return 0;
   return new Set(act.filter((d) => d.type !== '虚弱').map((d) => d.type)).size;
 }
 
-export function weakBonusOf(enemy, atTurn = null) {
-  return WEAK_PER_TYPE * weakTypeCount(enemy, atTurn);
+export function weakBonusOf(enemy) {
+  return WEAK_PER_TYPE * weakTypeCount(enemy);
 }
 
 function debuffOn(field, ctx, targetIdx, turn) {
@@ -498,7 +491,7 @@ export function checkAction(field, ctx, targetIdx, opts = {}) {
   // Lv段階のある行動は、現在のLvで解決した形で判定する。
   const effCtx = {
     ...ctx,
-    action: effectiveAction(field, ctx, typeof opts.atTurn === 'number' ? opts.atTurn : 0),
+    action: effectiveAction(field, ctx, 0),
   };
   const a = effCtx.action;
   if (a.secret && (opts.secretUsed || field.secretUsed)) {
@@ -508,13 +501,13 @@ export function checkAction(field, ctx, targetIdx, opts = {}) {
   // 弱体の1回ルール: 独立した弱体付与の行動（ボム行動に付随
   // しないもの）は、付ける種類の全てが対象の敵に既に付いて
   // いる間は付け直せない。種類が1つでも新しく付く対象がいれば
-  // 使える。持続が切れた種類は再び付けられる（atTurn で判定）。
-  // 重複付与（stacks）の行動はこのルールの対象外（付け足せる）。
+  // 使える。時計は無いため、付け直しは付着を取り除いた後に
+  // なる。重複付与（stacks）の行動はこのルールの対象外
+  // （付け足せる）。
   if (isDebuffOnlyAction(a) && !a.stacks) {
     const want = debuffTypesOf(a);
-    const atTurn = typeof opts.atTurn === 'number' ? opts.atTurn : null;
     const gains = targets.some((i) => want.some(
-      (t) => !activeDebuffs(field.enemies[i], atTurn).some((d) => d.type === t)));
+      (t) => !activeDebuffs(field.enemies[i]).some((d) => d.type === t)));
     if (!gains) return { ok: false, reason: '弱体済み' };
   }
   if (a.place && a.branchOnHeavy && a.ren) {
@@ -560,7 +553,7 @@ export function checkAction(field, ctx, targetIdx, opts = {}) {
 
 // 場へ行動を適用する。適用できなければ null。
 export function applyAction(field, ctx, targetIdx, turn = 0) {
-  const check = checkAction(field, ctx, targetIdx, { atTurn: turn });
+  const check = checkAction(field, ctx, targetIdx);
   if (!check.ok) return null;
   const next = cloneField(field);
   // Lv段階のある行動は、現在のLvで解決した形を適用する。
@@ -615,9 +608,9 @@ export function removeBomb(field, enemyIdx, bombIdx) {
   return next;
 }
 
-// 付着（弱体・状態異常）を1件取り除く。錬モードの場が対象で、
-// 取り除いた結果は起爆プレビュー・弱体済みの判定・虚弱の種類数
-// の全てに反映される。該当が無ければ場をそのまま返す。
+// 付着（弱体・状態異常）を1件取り除く。取り除いた結果は
+// 起爆プレビュー・弱体済みの判定・虚弱の種類数の全てに
+// 反映される。該当が無ければ場をそのまま返す。
 export function removeDebuff(field, enemyIdx, debuffIdx) {
   const next = cloneField(field);
   const e = next.enemies[enemyIdx];
@@ -628,22 +621,22 @@ export function removeDebuff(field, enemyIdx, debuffIdx) {
 
 // 「このまま全部爆発したら」のライブ計算。全ボムが同時に爆発し、
 // 誘爆で連鎖する前提。同時爆破補正は場のボム総数で決まる。
-// opts.atTurn を渡すと、そのターンに有効な弱体だけを数える
-// （ターン数モードの起爆判定）。渡さなければ構成にある弱体を
-// 全て有効として扱う（錬モード）。
+// 弱体は時計が無いため、構成にあるものを全て有効として扱う。
 // 敵の防御力は防御力低下を差し引いた実効値。虚弱が付いている
 // 敵には、弱体・状態異常の種類数×30%がダメージ補正の枠に
 // 加算される（錬の波及では枠ごと0.5倍）。
-export function previewDetonation(field, opts = {}) {
-  const atTurn = opts && typeof opts.atTurn === 'number' ? opts.atTurn : null;
+// bombDamages はボム1個ごとの起爆ダメージ合計（対象への波及
+// 込み）で、強化の手の効きの内訳に使う。
+export function previewDetonation(field) {
   const simulCount = field.enemies.reduce((s, e) => s + e.bombs.length, 0);
   const factor = simulCount <= 1 ? 1 : 1 + 0.1 * simulCount;
   const per = field.enemies.map(() => ({ own: 0, ring: 0, splash: 0, total: 0 }));
+  const bombDamage = new Map();
   const dmg = (bomb, targetIdx, boostPart, frameScale) => {
     const te = field.enemies[targetIdx];
-    const def = effectiveDef(te, atTurn);
+    const def = effectiveDef(te);
     const defVal = typeof def === 'number' ? def : 0;
-    const corr = (boostPart + weakBonusOf(te, atTurn)) * frameScale;
+    const corr = (boostPart + weakBonusOf(te)) * frameScale;
     const renCorr = bomb.kind === 'ren'
       ? Math.min(bomb.count || 0, REN_COUNT_CAP) * bomb.lv * 2.5 : 0;
     const base = 100 + bomb.lv * 15 + renCorr;
@@ -653,6 +646,7 @@ export function previewDetonation(field, opts = {}) {
   field.enemies.forEach((e, i) => {
     for (const b of e.bombs) {
       const boostMul = 1 + (b.boost || 0) + (b.selfBoost || 0) + (b.equipBoost || 0);
+      let dealt = 0;
       if (b.kind === 'fast') {
         // 速の巻き込みは列と無関係に、スロット順で左右に最も近い
         // 敵に届く（空きマスは飛ばす）。誘爆の連鎖も同じ届き方。
@@ -666,17 +660,25 @@ export function previewDetonation(field, opts = {}) {
         for (const t of [left, i, right]) {
           if (t < 0) continue;
           const d = dmg(b, t, boostMul, 1);
+          dealt += d;
           if (t === i) per[t].own += d; else per[t].ring += d;
         }
       } else if (b.kind === 'heavy') {
-        per[i].own += dmg(b, i, boostMul, 1);
+        const d = dmg(b, i, boostMul, 1);
+        dealt += d;
+        per[i].own += d;
       } else if (b.kind === 'ren') {
-        per[i].own += dmg(b, i, boostMul, 1);
+        const d0 = dmg(b, i, boostMul, 1);
+        dealt += d0;
+        per[i].own += d0;
         field.enemies.forEach((o, t) => {
           if (t === i) return;
-          per[t].splash += dmg(b, t, 1 + (b.boost || 0) + (b.equipBoost || 0), 0.5);
+          const d = dmg(b, t, 1 + (b.boost || 0) + (b.equipBoost || 0), 0.5);
+          dealt += d;
+          per[t].splash += d;
         });
       }
+      bombDamage.set(b, dealt);
     }
   });
   const perEnemy = per.map((p, i) => {
@@ -695,16 +697,23 @@ export function previewDetonation(field, opts = {}) {
       reviveHp: typeof effHp === 'number' && typeof hp === 'number' ? effHp - hp : 0,
       uncertain: Boolean(field.enemies[i].revive && field.enemies[i].revive.shift
         && field.enemies[i].revive.shift.unknownDamage),
-      defDownPct: defDownTotal(field.enemies[i], atTurn),
-      weakActive: activeDebuffs(field.enemies[i], atTurn).some((d) => d.type === '虚弱'),
-      weakTypes: weakTypeCount(field.enemies[i], atTurn),
-      effDef: effectiveDef(field.enemies[i], atTurn),
+      defDownPct: defDownTotal(field.enemies[i]),
+      weakActive: activeDebuffs(field.enemies[i]).some((d) => d.type === '虚弱'),
+      weakTypes: weakTypeCount(field.enemies[i]),
+      effDef: effectiveDef(field.enemies[i]),
     };
+  });
+  const bombDamages = [];
+  field.enemies.forEach((e, i) => {
+    for (const b of e.bombs) {
+      bombDamages.push({ enemy: i, bomb: b, damage: bombDamage.get(b) || 0 });
+    }
   });
   return {
     simulCount,
     factor,
     perEnemy,
+    bombDamages,
     allKilled: perEnemy.every((p) => p.kills),
     totalDamage: perEnemy.reduce((s, p) => s + p.total, 0),
   };
@@ -714,6 +723,7 @@ function fieldSignature(field) {
   return JSON.stringify(field.enemies.map((e) => [
     e.bombs.map((b) => [
       b.key, b.kind, b.mult, b.count, b.boost, b.selfBoost, b.equipBoost,
+      typeof b.placedW === 'number' ? b.placedW : -1, b.hypo ? 1 : 0,
     ]),
     (e.debuffs || []).map((d) => [d.key, d.type, d.pct, d.appliedTurn, d.turns]),
   ])) + (field.secretUsed ? '|S' : '')
@@ -737,10 +747,7 @@ function enemyMaterial(e) {
   return e.bombs.reduce((s, b) => s + bombPotential(b), 0);
 }
 
-// 場の評価（錬モード）: 敵ごとの実ダメージ（HPで頭打ち）+
-// 材料の見込み。まだ倒せていない敵の材料は×0.05、倒し切った
-// 敵の材料も波及の素になるため×0.025で数える（1体に畳み
-// 続ける線を貶めないため）。
+// ビーム探索の層に残す候補の評価（実ダメージ+材料の見込み）。
 function compositionScore(field, preview) {
   let s = 0;
   field.enemies.forEach((e, i) => {
@@ -752,70 +759,191 @@ function compositionScore(field, preview) {
   return s;
 }
 
-// 並びの状態の署名（ターン数モードの探索で使う）。
-function replaySigOf(st) {
-  return JSON.stringify([
-    st.field.enemies.map((e) => [
-      e.bombs.map((b) => [b.key, b.kind, b.mult, b.count, b.boost, b.equipBoost, b.placedTurn]),
-      (e.debuffs || []).map((d) => [d.key, d.type, d.pct, d.appliedTurn, d.turns]),
-    ]),
-    [...st.gauges.entries()].map(([k, v]) => [k, Math.min(v, 9)]),
-    st.turn, st.pool, st.secretUsed,
-    [...st.orbLastUsed.entries()],
-    st.field.useCounts || {},
-  ]);
+// ---- 手順の重さ（設計書 hbomb-redesign-2026-11-28 の物差し） ----
+// 重さ＝その手を撃てる状態にするまでの手数。
+// ・スキル＝1、特性のボム（free）＝0、オーブ＝1（同じオーブの
+//   2回目以降は +CT）。
+// ・奥義・覚醒スキル・秘奥義＝「ゲージを溜め直す手数+1」。
+//   本人の覚醒補助がある分だけ溜め直しは軽くなる:
+//   - ゲージを奪う手: 1手で対象の数だけ増えるため、必要手数は
+//     ゲージ数÷1手の増加分（切り上げ）×その手の重さ。
+//   - 覚醒状態にするオーブ: そのオーブ1手で満ちる。
+//   - リヴァイアサンME（Hボム付与で覚醒+1）が効くメンバーは、
+//     手順の中でボムを置きながら貯まる分を見込んで半分
+//     （切り上げ）を上限にする（近似）。
+// 例: ウァプラR（ゲージ3・スキルの奪掠＋は列の敵全員から奪う）
+// は、敵3体の列なら1手でゲージが満ち、奥義の重さは名目4でなく
+// 2になる。「重⇆錬のサイクルが得意／苦手」はこの差として現れる。
+function meGaugeMemberIds(data, members) {
+  const leader = members.find((m) => m.slotIndex === 2);
+  if (!data || !leader || !data.me) return new Set();
+  const set = new Set();
+  for (const e of data.me.gaugeOnBomb || []) {
+    if (e.leaderId !== leader.id) continue;
+    const slotIdx = ME_SLOT_KEYS.indexOf(e.slot);
+    const m = members.find((mm) => mm.slotIndex === slotIdx);
+    if (!m) continue;
+    const styleCond = String(e.condition || '').split('+').map((s) => s.trim())
+      .find((s) => ['ラッシュ', 'カウンター', 'バースト'].includes(s));
+    if (styleCond && m.style !== styleCond) continue;
+    set.add(m.id);
+  }
+  return set;
 }
 
-// 最も早く弾けるボムの起爆ターン（ボムが無ければ null）。
-function clockTurnOf(field) {
-  let min = null;
-  for (const e of field.enemies) {
-    for (const b of e.bombs) {
-      const t = b.placedTurn + b.fuse;
-      if (min === null || t < min) min = t;
+export function weightProfiles(data, members, enemies) {
+  const { rowOf } = formationLayout(enemies || []);
+  const rowSizes = {};
+  (enemies || []).forEach((_, i) => {
+    rowSizes[rowOf[i]] = (rowSizes[rowOf[i]] || 0) + 1;
+  });
+  const maxRow = Math.max(1, ...Object.values(rowSizes));
+  const meSet = meGaugeMemberIds(data, members);
+  const profiles = new Map();
+  for (const m of members) {
+    const rec = data && data.megido ? data.megido[m.id] : null;
+    const gaugeMax = typeof m.gaugeMax === 'number' ? m.gaugeMax
+      : (rec && typeof rec.gauge === 'number' ? rec.gauge : 0);
+    // 溜め直しの既定は通常の行動で1ずつ（=ゲージ数）。
+    let refill = gaugeMax;
+    for (const c of memberActions(data, m)) {
+      const a = c.action;
+      if (a.gaugeUse || a.secret) continue;
+      const w = a.free ? 0 : 1;
+      if (a.setsAwakened) refill = Math.min(refill, w);
+      if (a.steal && gaugeMax > 0) {
+        const gain = a.range === 'all' ? (enemies || []).length
+          : a.range === 'row' ? maxRow : 1;
+        if (gain > 0) refill = Math.min(refill, Math.ceil(gaugeMax / gain) * w);
+      }
     }
-  }
-  return min;
-}
-
-// ビーム探索（フォールバック）の評価。実ダメージ+材料の見込み
-// +起爆の時計になるボムの有無+ゲージが満ちたメンバーの数。
-function sequencePotential(ctx, st, preview, detonateTurn) {
-  let p = preview.totalDamage;
-  for (const e of st.field.enemies) {
-    for (const b of e.bombs) {
-      p += b.kind === 'ren'
-        ? (1150 + Math.min(b.count || 0, REN_COUNT_CAP) * 175) * b.mult * 0.01
-        : b.mult * 11.5;
+    if (meSet.has(m.id) && gaugeMax > 0) {
+      refill = Math.min(refill, Math.ceil(gaugeMax / 2));
     }
+    profiles.set(m.id, { gaugeMax, refill });
   }
-  const hasClock = st.field.enemies.some((e) => e.bombs
-    .some((b) => b.placedTurn + b.fuse === detonateTurn));
-  if (hasClock) p += 1e9;
-  for (const m of ctx.members) {
-    if ((st.gauges.get(m.id) || 0) >= (m.gaugeMax || Infinity)) p += 1000;
-  }
-  return p;
+  return profiles;
 }
 
-// ---- 錬の倍率から（構成の最適解） ----
-// 場の状態だけを見る。手数最小で全敵を倒せる構成を探し、無ければ
-// 最大ダメージの構成を返す。ターン・ゲージ・CTは見ない（構成の
-// 例示）。秘奥義は計画全体で1回まで、使えるターンは注記で返す。
-// 探索の主軸（2026-11-19 作り替え）: 実プレイの解は「同じ手を
-// 繰り返す」単純な線なので、まず貪欲に（その時点で最も撃破に
-// 近づく手を繰り返し選ぶ）深く潜って到達可能な解を早期に得て、
-// その手数を上限に、それより短い線だけを深さ限定のビーム探索で
-// 探す。貪欲で届かなかった場合のみ、従来のビーム探索に落とす。
+// 1手の重さ。orbUseCount はそのメンバーのオーブの使用済み回数。
+export function handWeightOf(ctx, profile, orbUseCount = 0) {
+  const a = ctx.action;
+  if (a.free) return 0;
+  if (a.medium === 'オーブ') return orbUseCount > 0 ? 1 + (ctx.orbCt || 0) : 1;
+  if (a.gaugeUse || a.secret) return profile ? 1 + profile.refill : 1;
+  return 1;
+}
+
+// 名前引きの重さ（テスト・表示の確認用）。
+export function handWeight(data, members, enemies, memberId, actionKey, orbUseCount = 0) {
+  const m = (members || []).find((mm) => mm.id === memberId);
+  if (!m) return null;
+  const ctx = memberActions(data, m).find((c) => c.action.key === actionKey);
+  if (!ctx) return null;
+  return handWeightOf(ctx, weightProfiles(data, members, enemies).get(memberId), orbUseCount);
+}
+
+function orbKeyOf(ctx) {
+  return `${ctx.member.id}|${ctx.member.orbId}`;
+}
+
+// ---- 一手の効き（設計書の物差し、経路は3本） ----
+// 倍率の伸び: 場のボムの「基礎×倍率」の増分を、今の同時爆破
+//   補正で換算する。基礎は Lv70 の 1,150、錬は素材1つごとに
+//   錬成補正 175 が基礎に足される（錬成はプールを確定させる
+//   手として、自分の倍率と錬成補正の両方で数える）。倍率の
+//   上限50は錬成の計算側で既に頭打ちになっている。
+// 個数の伸び: 同時爆破の個数+1で補正が+0.1上がり、場の素
+//   ダメージ合計の10%が増える。列への付与は列の人数分。
+// 強化の伸び: 既存ボムの上昇分が増えた分×そのボムの今の
+//   ダメージ（上昇は (1+上昇合計) の比で効くため増分は
+//   分母で割る）。場が育つほど太くなる。
+// capped は実ダメージ（敵HPで頭打ち）の増分で、防御の壁を
+// 越える手（防御力低下など）の効きを拾うために足す。
+function bombBaseOf(b) {
+  return 1150 + (b.kind === 'ren' ? Math.min(b.count || 0, REN_COUNT_CAP) * 175 : 0);
+}
+
+function bombPowerRaw(field) {
+  let s = 0;
+  for (const e of field.enemies) for (const b of e.bombs) s += bombBaseOf(b) * b.mult;
+  return s;
+}
+
+function cappedDamageOf(field, preview) {
+  let s = 0;
+  field.enemies.forEach((e, i) => {
+    const hp = typeof e.hp === 'number' ? effectiveHpOf(e) : preview.perEnemy[i].total;
+    s += Math.min(preview.perEnemy[i].total, hp);
+  });
+  return s;
+}
+
+export function handGainBreakdown(beforeField, beforePreview, afterField, afterPreview) {
+  const mult = (bombPowerRaw(afterField) - bombPowerRaw(beforeField)) * beforePreview.factor;
+  const count = (afterPreview.simulCount - beforePreview.simulCount) * 0.1
+    * (beforePreview.factor > 0 ? beforePreview.totalDamage / beforePreview.factor : 0);
+  let enhance = 0;
+  const beforeDmg = new Map();
+  for (const d of beforePreview.bombDamages || []) {
+    beforeDmg.set(`${d.enemy}|${d.bomb.key}|${d.bomb.kind}|${d.bomb.mult}`, d);
+  }
+  afterField.enemies.forEach((e, i) => {
+    for (const b of e.bombs) {
+      const prev = beforeDmg.get(`${i}|${b.key}|${b.kind}|${b.mult}`);
+      if (!prev) continue;
+      const dBoost = (b.boost || 0) - (prev.bomb.boost || 0);
+      if (dBoost <= 0) continue;
+      const denom = 1 + (prev.bomb.boost || 0) + (prev.bomb.selfBoost || 0)
+        + (prev.bomb.equipBoost || 0);
+      enhance += (prev.damage * dBoost) / denom;
+    }
+  });
+  const capped = cappedDamageOf(afterField, afterPreview)
+    - cappedDamageOf(beforeField, beforePreview);
+  return { mult, count, enhance, capped, total: mult + count + enhance + capped };
+}
+
+// ---- 導火線の締切（設計書の制約） ----
+// ボムは置いた時点（重さ累計）から導火線×5手（1ターン≒
+// 味方全体で5手）の窓のうちに起爆しなければならない。手順の
+// 重さ合計が窓を超える手順は不成立として捨てる。帰結として、
+// 導火線の短いボム（速）は手順の後ろに置く手順だけが生き残る。
+export function fuseWindowOk(bombs, totalWeight) {
+  return (bombs || []).every((b) => typeof b.placedW !== 'number'
+    || b.placedW + (b.fuse || 0) * 5 >= totalWeight);
+}
+
+function fieldDeadlineOk(field, totalWeight) {
+  return field.enemies.every((e) => fuseWindowOk(e.bombs, totalWeight));
+}
+
+// ---- おまかせ探索（倒せる手順） ----
+// 場の状態だけを見る。目的は最軽量・最適解ではなく「倒せる
+// 手順が存在するなら、倒せる手順を返す」こと（設計書
+// 2026-11-28 の確定）。選択基準は軽さより型・単純さ・余裕:
+// - 第1段階は型に沿った貪欲。錬の担い手（索引上メギド4体だけ）
+//   の錬成は重さ1〜数手で倍率経路が最も太く、効率（効き÷重さ）
+//   の順に選ぶだけで「1体に畳む」型が自然に組み上がる。担い手
+//   がいない編成では置く＋係数＋強化の型になる。止まる場所は
+//   「全体が倒れる+乱数幅（±5%）の下振れに耐える余裕」が
+//   付いたところで、最大ダメージや残り0ぴったりは狙わない。
+// - 第2段階はビーム探索で倒せる手順を探す（同じ深さでは
+//   余裕のある手順を優先）。
+// - どちらでも倒せない時だけ自由な探索（最大ダメージ）に落ち、
+//   未成立として返す。
+// 全段階に導火線の締切が効く。秘奥義は計画全体で1回まで。
 // 打ち切り: 全段階で展開回数の予算（budget）を共有し、超えたら
-// その時点の最大ダメージの構成を返す。錬成だけを持つ編成の
-// ように状態が際限なく増え続ける相手でも必ず返るための保証。
+// その時点の最大ダメージの手順を返す（錬成だけを持つ編成の
+// ように状態が際限なく増え続ける相手でも必ず返るための保証）。
+// おまかせは手組みで置けない手を出さない（可否は applyAction
+// の判定がそのまま担保する）。
 export function solveComposition(data, members, enemies, opts = {}) {
-  const maxDepth = opts.maxDepth || 24;
+  const maxDepth = opts.maxDepth || 32;
   const beamWidth = opts.beamWidth || 300;
   const budget = opts.budget || 200000;
   const staleLimit = opts.staleLimit || 5;
-  const shortenBudget = opts.shortenBudget || 80000;
+  const profiles = weightProfiles(data, members, enemies);
   const allCtxs = members.flatMap((m) => memberActions(data, m))
     .filter((c) => actionHasEffectAtAnyLevel(c.action));
   // 種類だけの行動は虚弱の数えにしか効かない。編成に虚弱の手が
@@ -830,10 +958,26 @@ export function solveComposition(data, members, enemies, opts = {}) {
     return true;
   };
   const start = emptyField(enemies);
-  const startNode = { field: start, hands: [], preview: previewDetonation(start) };
-  let best = startNode;
+  const startNode = {
+    field: start, hands: [], totalWeight: 0, orbUses: new Map(),
+    preview: previewDetonation(start),
+  };
+  // 最大ダメージの記録（倒せない場合の答え）。
+  let bestDamage = startNode;
+  // 余裕つきの全滅: 全員が倒れ、かつ各自のダメージが実効HPの
+  // 1/0.95 倍以上（乱数 -5% の下振れでも倒れる）。
+  const killsWithMargin = (preview) => preview.allKilled && preview.perEnemy.every((p, i) => {
+    const eff = effectiveHpOf(enemies[i]);
+    return typeof eff !== 'number' || p.total >= eff / 0.95 - 1e-9;
+  });
+  const stripPlacedW = (field) => {
+    const next = cloneField(field);
+    for (const e of next.enemies) for (const b of e.bombs) delete b.placedW;
+    return next;
+  };
   const finish = (node, solved) => ({
-    field: node.field, hands: node.hands, preview: node.preview, solved, stats,
+    field: stripPlacedW(node.field), hands: node.hands, preview: node.preview,
+    solved, stats, totalWeight: node.totalWeight,
   });
   if (startNode.preview.allKilled) return finish(startNode, true);
   // 列範囲の行動は、同じ列のどの敵を対象にしても結果が同じになる。
@@ -851,94 +995,104 @@ export function solveComposition(data, members, enemies, opts = {}) {
     }
     return enemies.map((_, i) => i);
   };
-  // 候補の生成: 適用できる手を評価の高い順に並べる。場が変わら
-  // ない手（同じ強化の重ね掛け等）は候補にしない。生成した候補は
-  // 最大ダメージの記録（best）の更新にも使う。予算切れは null。
+  // 1手進めた候補。新しく置かれたボムには、置いた時点の重さ
+  // 累計を刻む。導火線の締切: 適用後に残ったボムの窓（置いた
+  // 時点+導火線×5）を、この手までの重さ累計が超えていたら
+  // その手順は不成立（錬成で消費されたボムの窓は消えるため、
+  // 判定は残ったボムだけで行う）。
+  const extend = (node, ctx, t) => {
+    if (!spend()) return null;
+    const w = handWeightOf(ctx, profiles.get(ctx.member.id),
+      ctx.action.medium === 'オーブ' ? (node.orbUses.get(orbKeyOf(ctx)) || 0) : 0);
+    const cum = node.totalWeight + w;
+    const next = applyAction(node.field, ctx, t, 0);
+    if (!next) return null;
+    for (const e of next.enemies) {
+      for (const b of e.bombs) {
+        if (typeof b.placedW !== 'number') b.placedW = cum;
+      }
+    }
+    if (!fieldDeadlineOk(next, cum)) return null;
+    const orbUses = new Map(node.orbUses);
+    if (ctx.action.medium === 'オーブ') {
+      orbUses.set(orbKeyOf(ctx), (orbUses.get(orbKeyOf(ctx)) || 0) + 1);
+    }
+    const preview = previewDetonation(next);
+    const cand = {
+      field: next,
+      hands: [...node.hands, {
+        memberId: ctx.member.id, memberName: ctx.member.name,
+        actionKey: ctx.action.key, medium: ctx.action.medium,
+        name: ctx.action.name, target: t, secret: Boolean(ctx.action.secret),
+        weight: w, cumWeight: cum,
+      }],
+      totalWeight: cum, orbUses, preview,
+    };
+    if (preview.totalDamage > bestDamage.preview.totalDamage) bestDamage = cand;
+    return cand;
+  };
+  // 候補の生成: 適用できる手を効率（効き÷重さ）の高い順に
+  // 並べる。場が変わらない手（同じ強化の重ね掛け等）は候補に
+  // しない。予算切れは null。
   const candidatesOf = (node) => {
     const out = [];
     const curSig = fieldSignature(node.field);
     for (const ctx of ctxs) {
       for (const t of targetsFor(ctx)) {
-        if (!spend()) return null;
-        const next = applyAction(node.field, ctx, t, 0);
-        if (!next) continue;
-        if (fieldSignature(next) === curSig) continue;
-        const preview = previewDetonation(next);
-        const cand = {
-          field: next,
-          hands: [...node.hands, {
-            memberId: ctx.member.id, memberName: ctx.member.name,
-            actionKey: ctx.action.key, medium: ctx.action.medium,
-            name: ctx.action.name, target: t, secret: Boolean(ctx.action.secret),
-          }],
-          preview,
-          score: compositionScore(next, preview),
-        };
-        if (preview.totalDamage > best.preview.totalDamage) best = cand;
+        const cand = extend(node, ctx, t);
+        if (!cand) { if (stats.budgetHit) return null; continue; }
+        if (fieldSignature(cand.field) === curSig) continue;
+        const breakdown = handGainBreakdown(node.field, node.preview, cand.field, cand.preview);
+        const w = cand.hands[cand.hands.length - 1].weight;
+        cand.breakdown = breakdown;
+        cand.efficiency = w > 0 ? breakdown.total / w
+          : (breakdown.total > 0 ? Number.POSITIVE_INFINITY : 0);
         out.push(cand);
       }
       if (stats.budgetHit) return null;
     }
-    out.sort((a, b) => b.score - a.score);
+    out.sort((a, b) => (b.efficiency - a.efficiency)
+      || (b.breakdown.total - a.breakdown.total));
     return out;
   };
 
-  // 第1段階: 貪欲な深掘り。評価が伸びる限り最良の手を選び続け、
-  // 実プレイの線を先に得る。
+  // 第1段階: 型に沿った貪欲。効率の高い手を選び続け、余裕つき
+  // で全体が倒れるところで止める。
   let greedy = startNode;
   {
     let node = startNode;
-    let nodeScore = compositionScore(node.field, node.preview);
-    while (node.hands.length < maxDepth && !node.preview.allKilled) {
+    while (node.hands.length < maxDepth && !killsWithMargin(node.preview)) {
       const cands = candidatesOf(node);
       if (!cands || !cands.length) break;
       const top = cands[0];
-      if (top.score <= nodeScore + 1e-9) break;
+      if (!(top.breakdown.total > 1e-9)) break;
       node = top;
-      nodeScore = top.score;
     }
     greedy = node;
   }
+  if (greedy.preview.allKilled) return finish(greedy, true);
 
-  if (greedy.preview.allKilled) {
-    if (stats.budgetHit) return finish(greedy, true);
-    // 第2段階: 解の手数を上限に、それより短い線だけを探す。
-    // 深さ限定のビーム探索（上限=解の手数-1）で、最初に全滅が
-    // 出た深さが最小手数になる。分枝限定の深さ優先も試したが、
-    // 勝ち線の途中経過（範囲の速をばらまく手など）は評価順の
-    // 上位に残らず刈られてしまったため、層で残す方式にした。
-    // 短縮の探索には専用の展開枠（shortenBudget）を置き、
-    // 尽きたら貪欲解を返す。
-    const phaseStart = stats.expansions;
-    const beamed = beamComposition(ctxs, targetsFor, startNode, stats, spend, {
-      maxDepth: greedy.hands.length - 1,
-      beamWidth: opts.shortenBeamWidth || 120,
-      staleLimit: Number.POSITIVE_INFINITY,
-      cap: phaseStart + shortenBudget,
-    });
-    if (beamed.preview.allKilled) return finish(beamed, true);
-    return finish(greedy, true);
-  }
-
-  // 貪欲で届かなかった場合のフォールバック: 従来のビーム探索。
-  // ビームは自前の最大ダメージで回し（停滞の判定を貪欲解に
-  // 引きずられないため）、最後に貪欲側の記録と比べて良い方を
-  // 返す。予算は全段階で共有する。
-  const beamed = beamComposition(ctxs, targetsFor, startNode, stats, spend, {
-    maxDepth, beamWidth, staleLimit,
+  const hooks = { ctxs, targetsFor, extend, stats, killsWithMargin };
+  // 第2段階: ビーム探索で倒せる手順を探す。
+  const killed = beamComposition(hooks, startNode, {
+    maxDepth, beamWidth, staleLimit: Number.POSITIVE_INFINITY, mode: 'kill',
   });
-  if (beamed.preview.allKilled) return finish(beamed, true);
-  return finish(beamed.preview.totalDamage > best.preview.totalDamage ? beamed : best, false);
+  if (killed) return finish(killed, true);
+  // 第3段階: 自由な探索（最大ダメージ）。展開のたびに最大
+  // ダメージの記録は extend が更新しているため、ビームは
+  // 探索の幅そのものとして使う。
+  beamComposition(hooks, startNode, { maxDepth, beamWidth, staleLimit, mode: 'damage' });
+  return finish(bestDamage, false);
 }
 
-// ビーム探索（フォールバック用）。深さごとに層を広げ、ダメージ
-// 順と同時爆破の個数順の両方で候補を残す。最大ダメージが
-// staleLimit 深さの間伸びなければ打ち切る。best は自前で持ち、
-// 呼び出し側が貪欲側の記録とマージする。
-function beamComposition(ctxs, targetsFor, startNode, stats, spend, opts) {
-  const { maxDepth, beamWidth, staleLimit } = opts;
-  const cap = typeof opts.cap === 'number' ? opts.cap : Number.POSITIVE_INFINITY;
-  const over = () => stats.budgetHit || stats.expansions >= cap;
+// ビーム探索。第2段階（mode: 'kill'）は倒せる手順が出た深さで
+// 返し（同じ深さでは余裕のある手順、次に軽い手順を優先）、
+// 第3段階（mode: 'damage'）は最大ダメージの手順を返す。
+// 層に残す候補は評価順・同時爆破の個数順・実ダメージ順の
+// 3方向で保ち、ばらまき型の途中経過も落とさない。
+function beamComposition(hooks, startNode, opts) {
+  const { maxDepth, beamWidth, staleLimit, mode } = opts;
+  const over = () => hooks.stats.budgetHit;
   let best = startNode;
   let layer = [startNode];
   let lastImproveDepth = 0;
@@ -946,24 +1100,13 @@ function beamComposition(ctxs, targetsFor, startNode, stats, spend, opts) {
     const seen = new Map();
     for (const node of layer) {
       if (over()) break;
-      for (const ctx of ctxs) {
+      for (const ctx of hooks.ctxs) {
         if (over()) break;
-        // 使用回数の一律制限は置かない。制限は「同じ能力のボムは
-        // 同じ対象に同時に1個まで」と「1体に3個まで」だけ（場の
-        // 判定が担保する）。別対象への再使用や、錬成で消費された
-        // 後の再使用は当然にできる。1回のみなのは秘奥義だけ。
-        for (const t of targetsFor(ctx)) {
-          if (!spend()) break;
-          const next = applyAction(node.field, ctx, t, 0);
-          if (!next) continue;
-          const sig = fieldSignature(next);
+        for (const t of hooks.targetsFor(ctx)) {
+          const cand = hooks.extend(node, ctx, t);
+          if (!cand) continue;
+          const sig = fieldSignature(cand.field);
           if (seen.has(sig)) continue;
-          const hands = [...node.hands, {
-            memberId: ctx.member.id, memberName: ctx.member.name,
-            actionKey: ctx.action.key, medium: ctx.action.medium,
-            name: ctx.action.name, target: t, secret: Boolean(ctx.action.secret),
-          }];
-          const cand = { field: next, hands, preview: previewDetonation(next) };
           seen.set(sig, cand);
           if (cand.preview.totalDamage > best.preview.totalDamage) {
             best = cand;
@@ -974,506 +1117,148 @@ function beamComposition(ctxs, targetsFor, startNode, stats, spend, opts) {
     }
     const nextLayer = [...seen.values()];
     if (!nextLayer.length) break;
-    const solved = nextLayer.filter((n) => n.preview.allKilled);
-    if (solved.length) {
-      solved.sort((a, b) => b.preview.totalDamage - a.preview.totalDamage);
-      return solved[0];
+    if (mode === 'kill') {
+      const kills = nextLayer.filter((n) => n.preview.allKilled);
+      if (kills.length) {
+        kills.sort((a, b) => (Number(hooks.killsWithMargin(b.preview))
+          - Number(hooks.killsWithMargin(a.preview)))
+          || (a.totalWeight - b.totalWeight)
+          || (b.preview.totalDamage - a.preview.totalDamage));
+        return kills[0];
+      }
     }
     if (over()) break;
     // 停滞の打ち切り: 最大ダメージが staleLimit 深さの間まったく
     // 伸びていないなら、それ以上手を重ねても届かないとみなす。
     if (depth - lastImproveDepth >= staleLimit) break;
-    // ビームはダメージ順だけにしない。範囲の速・重を複数敵へ
-    // ばらまいて同時爆破の個数を稼ぐ構成は、途中経過のダメージが
-    // 低くても少ない手数で全滅に届くことがあるため、個数順の
-    // 上位も残して候補の多様性を保つ。
     const keep = new Map();
-    const byDamage = [...nextLayer]
-      .sort((a, b) => b.preview.totalDamage - a.preview.totalDamage);
-    for (const n of byDamage.slice(0, beamWidth)) keep.set(fieldSignature(n.field), n);
-    const byCount = [...nextLayer].sort((a, b) => (b.preview.simulCount - a.preview.simulCount)
-      || (b.preview.totalDamage - a.preview.totalDamage));
-    for (const n of byCount.slice(0, Math.floor(beamWidth / 2))) {
-      keep.set(fieldSignature(n.field), n);
-    }
+    const put = (n) => keep.set(fieldSignature(n.field), n);
+    [...nextLayer]
+      .sort((a, b) => compositionScore(b.field, b.preview) - compositionScore(a.field, a.preview))
+      .slice(0, beamWidth).forEach(put);
+    [...nextLayer]
+      .sort((a, b) => (b.preview.simulCount - a.preview.simulCount)
+        || (b.preview.totalDamage - a.preview.totalDamage))
+      .slice(0, Math.floor(beamWidth / 2)).forEach(put);
+    [...nextLayer]
+      .sort((a, b) => b.preview.totalDamage - a.preview.totalDamage)
+      .slice(0, Math.floor(beamWidth / 2)).forEach(put);
     layer = [...keep.values()];
   }
-  return best;
+  return mode === 'kill' ? null : best;
 }
 
-// ---- ターン数から（手の並びの最適解と再生計算） ----
-// hands: [{ memberId, actionKey, target }]（actionKey は action.key、
-// オーブは 'orb'）。ターンは並びから流し込みで決まる: 1ターンの
-// 予算は5手+そのターンに使ったフォトン追加の手が足す分。
-// meGaugeMembers: リヴァイアサンMEで「Hボム付与で覚醒+1」が
-// 効く memberId の集合。secretGaugeOf: memberId -> 秘奥義の
-// ゲージ数（経過ターン条件に使う）。
-export function buildReplayCtx(data, members, enemies, opts = {}) {
+// ---- 手順の再生（表示用） ----
+// 手組み・おまかせ共通。hands を先頭から適用して場を作り、
+// 各行に「誰の・何を・どの敵に」+ その手での倍率（対象の敵の
+// 倍率合計）と同時爆破補正の動き + 強化率 + 重さを付ける。
+// 置いた順＝手順。ターン番号は付けない。適用できない手が出たら
+// そこで止め、その行に理由を付ける（以降の行は出さない）。
+export function procedureSteps(data, members, enemies, hands) {
+  const profiles = weightProfiles(data, members, enemies);
   const ctxByMember = new Map();
   for (const m of members) {
     const map = new Map();
-    for (const ctx of memberActions(data, m)) map.set(ctx.action.key, ctx);
+    for (const c of memberActions(data, m)) map.set(c.action.key, c);
     ctxByMember.set(m.id, map);
   }
-  return {
-    members,
-    enemies,
-    ctxByMember,
-    meGaugeMembers: opts.meGaugeMembers || new Set(),
-    secretGaugeOf: opts.secretGaugeOf || new Map(),
-    memberById: new Map(members.map((m) => [m.id, m])),
-  };
-}
-
-function newReplayState(ctx) {
-  return {
-    field: emptyField(ctx.enemies),
-    gauges: new Map(ctx.members.map((m) => [m.id, 0])),
-    orbLastUsed: new Map(),
-    secretUsed: false,
-    turn: 1,
-    pool: HANDS_PER_TURN,
-  };
-}
-
-function cloneReplayState(st) {
-  return {
-    field: st.field, // 場は applyAction が複製して返すため共有でよい
-    gauges: new Map(st.gauges),
-    orbLastUsed: new Map(st.orbLastUsed),
-    secretUsed: st.secretUsed,
-    turn: st.turn,
-    pool: st.pool,
-  };
-}
-
-// 1手を再生状態へ適用する。st は書き換えず、新しい状態と
-// その手の記録（成否・理由・注記）を返す。
-function stepHand(ctx, st, hand) {
-  const member = ctx.memberById.get(hand.memberId);
-  const actx = member && ctx.ctxByMember.get(member.id)
-    ? ctx.ctxByMember.get(member.id).get(hand.actionKey) : null;
-  const base = {
-    hand,
-    memberName: member ? member.name : '',
-    medium: actx ? actx.action.medium : '',
-    actionName: actx ? actx.action.name : '',
-    targetName: typeof hand.target === 'number' && ctx.enemies[hand.target]
-      ? ctx.enemies[hand.target].name : null,
-  };
-  if (!member || !actx) {
-    return { st, step: { ...base, turn: st.turn, ok: false, reason: '行動が引けません', note: '' } };
-  }
-  const a = actx.action;
-  const isFree = Boolean(a.free);
-  const next = cloneReplayState(st);
-  // 特性の手（free）は手数を消費しないため、プールが空でも
-  // ターンを進めない（誰かのアタックに付随する発生）。
-  if (!isFree && next.pool <= 0) { next.turn += 1; next.pool = HANDS_PER_TURN; }
-  const turn = next.turn;
-  // Lv段階のある行動は、この手で効く形（現在のLv）で見る。
-  const effA = effectiveAction(next.field, actx, turn);
-  let ok = true;
-  let reason = null;
-  let note = '';
-  // オーブのCT: 使ったターンから CT 分のターンが空く。
-  if (a.medium === 'オーブ' && actx.orbCt) {
-    const last = next.orbLastUsed.get(member.id);
-    if (typeof last === 'number' && turn - last <= actx.orbCt) {
-      ok = false; reason = 'オーブはCT中';
-    }
-  }
-  if (ok && a.secret) {
-    const need = ctx.secretGaugeOf.get(member.id);
-    if (next.secretUsed) { ok = false; reason = '秘奥義は1回のみ'; }
-    else if (typeof need === 'number' && turn < need) {
-      ok = false; reason = `秘奥義は${need}ターン目から`;
-    }
-  }
-  if (ok && a.gaugeUse) {
-    const max = member.gaugeMax || 0;
-    if ((next.gauges.get(member.id) || 0) < max) {
-      ok = false; reason = '覚醒ゲージが足りません';
-    }
-  }
-  if (ok && (effA.place || effA.ren || effA.enhance || effA.debuff)) {
-    const applied = applyAction(next.field, actx, hand.target || 0, turn);
-    if (applied) {
-      next.field = applied;
-      if (applied.secretUsed) next.secretUsed = true;
-    } else {
-      const chk = checkAction(next.field, actx, hand.target || 0, { secretUsed: next.secretUsed, atTurn: turn });
-      ok = false; reason = chk.reason || '使えません';
-    }
-  }
-  if (ok && effA.debuff) {
-    const parts = [];
-    if (effA.debuff.defDown) parts.push(`防御力低下${Math.round(effA.debuff.defDown.pct * 100)}%`);
-    if (effA.debuff.weak) parts.push('虚弱');
-    if (parts.length) note = parts.join('・');
-  }
-  if (ok && a.steal) {
-    const targets = targetsOf(next.field, a, hand.target || 0);
-    const anyBombs = targets.some((i) => next.field.enemies[i].bombs.length > 0);
-    if (!anyBombs) { ok = false; reason = 'ボムがある敵に使う'; }
-    else {
-      const gain = targets.length;
-      next.gauges.set(member.id, (next.gauges.get(member.id) || 0) + gain);
-      note = `覚醒ゲージ+${gain}`;
-    }
-  }
-  if (!ok) return { st, step: { ...base, turn, ok, reason, note } };
-  if (!isFree) {
-    next.pool -= 1;
-    if (a.grantsPhoton) { next.pool += a.grantsPhoton; note = `フォトン+${a.grantsPhoton}`; }
-    if (a.medium === 'オーブ' && actx.orbCt) next.orbLastUsed.set(member.id, turn);
-    if (a.setsAwakened) next.gauges.set(member.id, member.gaugeMax || 0);
-    else if (a.gaugeUse) next.gauges.set(member.id, 0);
-    else next.gauges.set(member.id, (next.gauges.get(member.id) || 0) + 1);
-  }
-  // リヴァイアサンME: Hボムを付与したとき覚醒+1。
-  if ((effA.place || effA.ren) && ctx.meGaugeMembers.has(member.id)) {
-    next.gauges.set(member.id, (next.gauges.get(member.id) || 0) + 1);
-    note = note ? `${note}・覚醒ゲージ+1` : '覚醒ゲージ+1（マスエフェクト）';
-  }
-  if (a.secret) next.secretUsed = true;
-  return { st: next, step: { ...base, turn, ok, reason, note } };
-}
-
-function finishReplay(ctx, st, steps, detonateTurn) {
-  const field = st.field;
-  // 起爆の判定: 最も早く弾けるボムが起爆ターンちょうどに来ること。
-  const expiries = [];
-  field.enemies.forEach((e) => e.bombs.forEach((b) => expiries.push(b.placedTurn + b.fuse)));
-  const clockTurn = expiries.length ? Math.min(...expiries) : null;
-  let clockError = null;
-  if (!expiries.length) clockError = 'ボムがありません';
-  else if (clockTurn < detonateTurn) clockError = `${clockTurn}ターン目に爆発してしまいます`;
-  else if (clockTurn > detonateTurn) clockError = `${detonateTurn}ターン目では爆発しません`;
-  const preview = previewDetonation(field, { atTurn: detonateTurn });
-  const allOk = steps.every((s) => s.ok);
-  return {
-    steps, field, gauges: st.gauges, preview, clockTurn, clockError,
-    valid: allOk && !clockError,
-    turnsUsed: steps.length ? steps[steps.length - 1].turn : 0,
-    layout: formationLayout(ctx.enemies),
-    finalState: st,
-  };
-}
-
-// 並びの末尾に1手を足せるか（追加候補の使用可否表示に使う）。
-// replay は replayHands の戻り値、その手の成否と理由を返す。
-export function probeHand(ctx, replay, hand) {
-  if (!replay || !replay.finalState) return { ok: false, reason: '材料がありません' };
-  return stepHand(ctx, replay.finalState, hand).step;
-}
-
-export function replayHands(ctx, hands, detonateTurn) {
-  let st = newReplayState(ctx);
+  let field = emptyField(enemies);
+  let preview = previewDetonation(field);
+  const orbUses = new Map();
+  let totalWeight = 0;
+  let allOk = true;
   const steps = [];
-  hands.forEach((hand, hi) => {
-    const r = stepHand(ctx, st, hand);
-    st = r.st;
-    // 成功した手が新しく付けた付着には、その手の番号を刻む
-    // （付着の発生源の手を特定するため。同じ発生源の上書きで
-    // 作り直された付着は、付け直した手の番号になる）。
-    if (r.step.ok) {
-      for (const e of st.field.enemies) {
-        for (const d of e.debuffs || []) {
-          if (typeof d.hand !== 'number') d.hand = hi;
-        }
-      }
-    }
-    steps.push(r.step);
-  });
-  return finishReplay(ctx, st, steps, detonateTurn);
-}
-
-// ターン数モードの最適解。起爆ターンに全敵を倒せる最小の並びを
-// 探し、無ければ最大ダメージの並びを返す。評価は「実際の
-// ダメージ+材料の見込み+起爆の時計になるボムの有無」で、防御
-// 9999級の敵では序盤の実ダメージが全て0になるため、材料の
-// 見込みが無いと探索が進まない。速も通常のボムとして数える
-// （起爆の時計は導火線の結果であって、速だけの役目ではない）。
-// 奥義・覚醒スキルの再使用はゲージの再生計算が許す範囲で可
-// （stepHand の判定どおり）。
-// 探索の主軸（2026-11-19 作り替え）: 錬モードと同じく、まず
-// 貪欲に深く潜って到達可能な並びを早期に得て、その手数を上限に
-// それより短い並びだけを深さ限定のビーム探索で探す。貪欲で
-// 全滅に届かなかった場合は深さ優先で全滅の並びを探し（最良
-// ダメージが伸びない展開が続いたら打ち切る）、最後に従来の
-// ビーム探索にも落として結果をマージする。
-// 打ち切り: 全段階で展開回数の予算（budget）を共有し、超えたら
-// その時点の最大ダメージの並びを返す（錬モードと同じ保証）。
-export function solveSequence(ctx, detonateTurn, opts = {}) {
-  const beamWidth = opts.beamWidth || 250;
-  const budget = opts.budget || 200000;
-  const branchLimit = opts.branchLimit || 6;
-  const shortenBudget = opts.shortenBudget || 40000;
-  const seekStale = opts.seekStale || 25000;
-  const maxHands = HANDS_PER_TURN * detonateTurn + 12;
-  const allCtxs = ctx.members.flatMap((m) => memberActionsForSolve(ctx, m));
-  // 種類だけの行動は虚弱の数えにしか効かない。編成に虚弱の手が
-  // 無ければ候補から外す（錬モードの探索と同じ方針）。
-  const hasWeak = allCtxs.some((c) => actionSnapshots(c.action)
-    .some((s) => s && s.debuff && s.debuff.weak));
-  const ctxs = hasWeak ? allCtxs : allCtxs.filter((c) => !isTypesOnlyOverall(c.action));
-  const stats = { expansions: 0, budgetHit: false };
-  const spend = () => {
-    stats.expansions += 1;
-    if (stats.expansions > budget) { stats.budgetHit = true; return false; }
-    return true;
-  };
-  // 列範囲の行動は、同じ列のどの敵を対象にしても結果が同じになる。
-  // 展開は列の代表（最初の敵）だけに絞る（結果は変わらない）。
-  const { rowOf } = formationLayout(ctx.enemies);
-  const rowReps = [];
-  {
-    const seenRows = new Set();
-    ctx.enemies.forEach((_, i) => {
-      if (!seenRows.has(rowOf[i])) { seenRows.add(rowOf[i]); rowReps.push(i); }
-    });
-  }
-  const targetListFor = (c) => (!(actionHasEffectAtAnyLevel(c.action) || c.action.steal)
-    ? [0]
-    : c.action.range === 'all' ? [0]
-      : c.action.range === 'row' ? rowReps
-        : ctx.enemies.map((_, i) => i));
-
-  // 並びの評価: 敵ごとの実ダメージ（HPで頭打ち）+まだ倒せて
-  // いない敵の材料の見込み×0.05+起爆の時計が作れていること
-  // +ゲージの進み。時計の有無が支配的になるよう大きく置く。
-  const scoreOf = (st, preview) => {
-    let s = 0;
-    ctx.enemies.forEach((e, i) => {
-      const p = preview.perEnemy[i];
-      const hp = typeof e.hp === 'number' ? effectiveHpOf(e) : p.total;
-      s += Math.min(p.total, hp);
-      s += enemyMaterial(st.field.enemies[i]) * (p.total < hp ? 0.05 : 0.025);
-    });
-    if (clockTurnOf(st.field) === detonateTurn) s += 1e6;
-    for (const m of ctx.members) {
-      const max = m.gaugeMax || 0;
-      if (max > 0) s += 200 * (Math.min(st.gauges.get(m.id) || 0, max) / max);
-    }
-    return s;
-  };
-  const cappedDamageOf = (preview) => preview.perEnemy.reduce((sum, p, i) => {
-    const hp = typeof ctx.enemies[i].hp === 'number' ? effectiveHpOf(ctx.enemies[i]) : p.total;
-    return sum + Math.min(p.total, hp);
-  }, 0);
-
-  // 返却候補の記録: 成立（時計が合う）並びを優先し、その中では
-  // 実ダメージの大きいもの。成立する並びが無ければ最大ダメージ。
-  let bestValid = null; // { hands, dmg, capped }
-  let bestAny = { hands: [], dmg: 0, capped: 0 };
-  let staleMark = 0; // 最良（頭打ち）ダメージが意味のある伸びをした時点の展開数
-  const consider = (node) => {
-    const dmg = node.preview.totalDamage;
-    const capped = cappedDamageOf(node.preview);
-    if (clockTurnOf(node.st.field) === detonateTurn) {
-      if (!bestValid || dmg > bestValid.dmg) bestValid = { hands: node.hands, dmg, capped };
-    }
-    if (dmg > bestAny.dmg) bestAny = { hands: node.hands, dmg, capped };
-    const curBestCapped = bestValid ? bestValid.capped : bestAny.capped;
-    if (curBestCapped > (consider.bestCapped || 0) * 1.001 + 100) {
-      consider.bestCapped = curBestCapped;
-      staleMark = stats.expansions;
-    }
-  };
-
-  // 1手進めた候補の生成: stepHand が通り、起爆ターンより前に
-  // 弾けるボムができないものだけを、評価の高い順に並べる。
-  // 予算切れは null。
-  const stepCandidates = (node) => {
-    const out = [];
-    for (const c of ctxs) {
-      for (const t of targetListFor(c)) {
-        if (!spend()) return null;
-        const hand = { memberId: c.member.id, actionKey: c.action.key, target: t };
-        const { st, step } = stepHand(ctx, node.st, hand);
-        if (!step.ok) continue;
-        if (st.turn > detonateTurn) continue;
-        // 起爆ターンより前に弾けるボムができた並びは捨てる。
-        const early = st.field.enemies.some((e) => e.bombs
-          .some((b) => b.placedTurn + b.fuse < detonateTurn));
-        if (early) continue;
-        const hands = [...node.hands, hand];
-        const preview = previewDetonation(st.field, { atTurn: detonateTurn });
-        const cand = { hands, st, preview, score: scoreOf(st, preview) };
-        consider(cand);
-        out.push(cand);
-      }
-      if (stats.budgetHit) return null;
-    }
-    out.sort((a, b) => b.score - a.score);
-    return out;
-  };
-
-  const startNode = {
-    hands: [],
-    st: newReplayState(ctx),
-    preview: previewDetonation(emptyField(ctx.enemies), { atTurn: detonateTurn }),
-  };
-  const killsNow = (node) => node.preview.allKilled
-    && clockTurnOf(node.st.field) === detonateTurn;
-
-  // 第1段階: 貪欲な深掘り。その時点で最も撃破に近づく手を
-  // 繰り返し選び、実プレイの線を先に得る。
-  let greedyKill = null;
-  {
-    let node = startNode;
-    while (node.hands.length < maxHands) {
-      const cands = stepCandidates(node);
-      if (!cands || !cands.length) break;
-      node = cands[0];
-      if (killsNow(node)) { greedyKill = node; break; }
-    }
-  }
-
-  // 分枝限定の深さ優先探索（短縮と未達時の探索で共用）。
-  // stopWhen が真を返したら探索全体を打ち切る（理由は呼び出し側
-  // のフラグで持ち、尽きて終わったのかを区別する）。
-  const dfsSequence = (limit, stopWhen) => {
-    const memo = new Map();
-    const rec = (node, depth) => {
-      if (stats.budgetHit || (stopWhen && stopWhen())) return null;
-      if (killsNow(node)) return node;
-      if (depth >= limit) return null;
-      const sig = replaySigOf(node.st);
-      if (memo.has(sig) && memo.get(sig) <= depth) return null;
-      memo.set(sig, depth);
-      const cands = stepCandidates(node);
-      if (!cands) return null;
-      for (const cand of cands.slice(0, branchLimit)) {
-        const r = rec(cand, depth + 1);
-        if (r) return r;
-      }
-      return null;
+  for (const hand of hands || []) {
+    const member = (members || []).find((m) => m.id === hand.memberId);
+    const ctx = member && ctxByMember.get(member.id)
+      ? ctxByMember.get(member.id).get(hand.actionKey) : null;
+    const target = typeof hand.target === 'number' ? hand.target : 0;
+    const base = {
+      memberId: hand.memberId,
+      memberName: member ? member.name : (hand.memberName || ''),
+      actionKey: hand.actionKey,
+      medium: ctx ? ctx.action.medium : (hand.medium || ''),
+      name: ctx ? ctx.action.name : (hand.name || ''),
+      target,
+      targetName: enemies[target] ? enemies[target].name : null,
     };
-    return rec(startNode, 0);
-  };
-
-  const finishWith = (hands) => {
-    const replay = replayHands(ctx, hands, detonateTurn);
-    return {
-      hands, replay,
-      solved: Boolean(replay.valid && replay.preview.allKilled),
-      stats,
-    };
-  };
-
-  if (greedyKill) {
-    // 第2段階: 解の手数を上限に、それより短い並びだけを探す。
-    // 深さ限定のビーム探索（上限=解の手数-1）で、最初に全滅が
-    // 出た深さが最小手数になる。短縮の探索には専用の展開枠
-    // （shortenBudget）を置き、尽きたら貪欲解を返す。
-    const phaseStart = stats.expansions;
-    const beamed = beamSequence(ctx, ctxs, targetListFor, detonateTurn, {
-      hands: [], replay: replayHands(ctx, [], detonateTurn),
-    }, stats, spend, {
-      beamWidth: opts.shortenBeamWidth || 120,
-      maxHands: greedyKill.hands.length - 1,
-      cap: phaseStart + shortenBudget,
-    });
-    if (beamed.killed) return finishWith(beamed.hands);
-    return finishWith(greedyKill.hands);
-  }
-
-  // 貪欲で全滅に届かなかった場合: 深さ優先で全滅の並びを探す。
-  // 最良ダメージが伸びない展開が seekStale だけ続いたら打ち切る。
-  staleMark = stats.expansions;
-  consider.bestCapped = bestValid ? bestValid.capped : bestAny.capped;
-  let staleHit = false;
-  const seekFound = dfsSequence(maxHands, () => {
-    if (stats.expansions - staleMark > seekStale) { staleHit = true; return true; }
-    return false;
-  });
-  if (seekFound) return finishWith(seekFound.hands);
-
-  // 深さ優先で届かなかった場合は従来のビーム探索にも落とし、
-  // 結果をマージする: 全滅＞時計の成立＞実ダメージの順で選ぶ。
-  // ビームは自前の最大ダメージで回し、予算は共有する。
-  const beamed = beamSequence(ctx, ctxs, targetListFor, detonateTurn, {
-    hands: [], replay: replayHands(ctx, [], detonateTurn),
-  }, stats, spend, { beamWidth, maxHands });
-  if (beamed.killed) return finishWith(beamed.hands);
-  const beamValid = Boolean(beamed.replay.valid);
-  const beamDmg = beamed.replay.preview.totalDamage;
-  const incumbent = bestValid
-    ? { hands: bestValid.hands, dmg: bestValid.dmg, valid: true }
-    : { hands: bestAny.hands, dmg: bestAny.dmg, valid: false };
-  if (beamValid !== incumbent.valid) {
-    return finishWith(beamValid ? beamed.hands : incumbent.hands);
-  }
-  return finishWith(beamDmg > incumbent.dmg ? beamed.hands : incumbent.hands);
-}
-
-// ビーム探索（フォールバック用）。深さごとに層を広げ、評価順と
-// 同時爆破の個数順の両方で候補を残す。
-function beamSequence(ctx, ctxs, targetListFor, detonateTurn, initBest, stats, spend, opts) {
-  const { beamWidth, maxHands } = opts;
-  const cap = typeof opts.cap === 'number' ? opts.cap : Number.POSITIVE_INFINITY;
-  const over = () => stats.budgetHit || stats.expansions >= cap;
-  let best = initBest;
-  let layer = [{ hands: [], st: newReplayState(ctx), steps: [] }];
-  for (let depth = 1; depth <= maxHands; depth += 1) {
-    const seen = new Map();
-    const found = [];
-    for (const node of layer) {
-      if (over()) break;
-      for (const c of ctxs) {
-        if (over()) break;
-        for (const t of targetListFor(c)) {
-          if (!spend()) break;
-          const hand = { memberId: c.member.id, actionKey: c.action.key, target: t };
-          const { st, step } = stepHand(ctx, node.st, hand);
-          if (!step.ok) continue;
-          if (st.turn > detonateTurn) continue;
-          // 起爆ターンより前に弾けるボムができた並びは捨てる。
-          const early = st.field.enemies.some((e) => e.bombs
-            .some((b) => b.placedTurn + b.fuse < detonateTurn));
-          if (early) continue;
-          const sig = replaySigOf(st);
-          if (seen.has(sig)) continue;
-          const hands = [...node.hands, hand];
-          const steps = [...node.steps, step];
-          const replay = finishReplay(ctx, st, steps, detonateTurn);
-          seen.set(sig, {
-            hands, st, steps, replay,
-            score: sequencePotential(ctx, st, replay.preview, detonateTurn),
-          });
-          if (replay.valid && replay.preview.allKilled) found.push({ hands, replay });
-          if (replay.preview.totalDamage > best.replay.preview.totalDamage) {
-            best = { hands, replay };
-          }
-        }
+    if (!ctx) {
+      steps.push({ ...base, ok: false, reason: '行動が引けません', weight: 0, cumWeight: totalWeight });
+      allOk = false;
+      break;
+    }
+    const orbCount = ctx.action.medium === 'オーブ' ? (orbUses.get(orbKeyOf(ctx)) || 0) : 0;
+    const weight = handWeightOf(ctx, profiles.get(member.id), orbCount);
+    const effBefore = effectiveAction(field, ctx, 0);
+    const after = applyAction(field, ctx, target, 0);
+    if (!after) {
+      const chk = checkAction(field, ctx, target, { secretUsed: field.secretUsed });
+      steps.push({
+        ...base, ok: false, reason: chk.reason || '使えません',
+        weight, cumWeight: totalWeight + weight,
+      });
+      allOk = false;
+      break;
+    }
+    totalWeight += weight;
+    for (const e of after.enemies) {
+      for (const b of e.bombs) {
+        if (typeof b.placedW !== 'number') b.placedW = totalWeight;
       }
     }
-    if (found.length) {
-      // 同じ手数で成立する並びが複数あれば、使うターンが少なく
-      // 余りの大きいものを選ぶ。
-      found.sort((a, b) => (a.replay.turnsUsed - b.replay.turnsUsed)
-        || (b.replay.preview.totalDamage - a.replay.preview.totalDamage));
-      return { ...found[0], killed: true };
-    }
-    if (over()) break;
-    const nextLayer = [...seen.values()];
-    if (!nextLayer.length) break;
-    // ビームは評価順だけにしない。同時爆破の個数を稼ぐばらまき型
-    // の途中経過も残す（錬モードの探索と同じ方針）。
-    const keep = new Map();
-    const byScore = [...nextLayer].sort((a, b) => b.score - a.score);
-    for (const n of byScore.slice(0, beamWidth)) keep.set(replaySigOf(n.st), n);
-    const byCount = [...nextLayer].sort((a, b) => (b.replay.preview.simulCount - a.replay.preview.simulCount)
-      || (b.score - a.score));
-    for (const n of byCount.slice(0, Math.floor(beamWidth / 2))) keep.set(replaySigOf(n.st), n);
-    layer = [...keep.values()];
+    const afterPreview = previewDetonation(after);
+    const multSum = (f, idx) => f.enemies[idx].bombs.reduce((s, b) => s + b.mult, 0);
+    steps.push({
+      ...base,
+      ok: true, reason: null, weight, cumWeight: totalWeight,
+      multBefore: multSum(field, target), multAfter: multSum(after, target),
+      factorBefore: preview.factor, factorAfter: afterPreview.factor,
+      enhancePct: effBefore.enhance ? effBefore.enhance.pct : null,
+      breakdown: handGainBreakdown(field, preview, after, afterPreview),
+    });
+    if (ctx.action.medium === 'オーブ') orbUses.set(orbKeyOf(ctx), orbCount + 1);
+    field = after;
+    preview = afterPreview;
   }
-  return { ...best, killed: Boolean(best.replay.valid && best.replay.preview.allKilled) };
+  return {
+    steps, field, preview, totalWeight,
+    allKilled: preview.allKilled,
+    allOk,
+    deadlineOk: allOk && fieldDeadlineOk(field, totalWeight),
+  };
 }
 
-function memberActionsForSolve(ctx, member) {
-  const map = ctx.ctxByMember.get(member.id);
-  return map ? [...map.values()] : [];
+// ---- 仮のボム（任意倍率ボム） ----
+// 「あと何倍あれば倒せるか」を探るための仮想ボム。倍率を
+// 指定して置き、場では仮と分かる表示にする。基礎値は付与者
+// Lv70基準で通常ボムと同じ式（起爆計算がそのまま使う）。
+// おまかせの探索候補には入れない。結果の表示は、仮込みの
+// 結果と実在の手だけの結果を必ず分ける（表示側の責務）。
+export function applyHypothetical(field, enemyIdx, kind, mult) {
+  const next = cloneField(field);
+  const e = next.enemies[enemyIdx];
+  if (!e) return field;
+  e.bombs.push({
+    key: 'hypo',
+    kind,
+    mult,
+    lv: PLACER_LEVEL,
+    count: 0,
+    boost: 0,
+    selfBoost: 0,
+    equipBoost: 0,
+    fuse: kind === 'fast' ? 2 : kind === 'ren' ? 9 : 7,
+    placedTurn: 0,
+    hypo: true,
+    byName: '仮',
+    medium: '',
+    actionName: '仮のボム',
+  });
+  return next;
+}
+
+export function stripHypothetical(field) {
+  const next = cloneField(field);
+  for (const e of next.enemies) e.bombs = e.bombs.filter((b) => !b.hypo);
+  return next;
 }
