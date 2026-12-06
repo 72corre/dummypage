@@ -15,7 +15,7 @@ import {
 import { createHistory, currentOps, applyOp, undo, redo, canUndo, canRedo } from './model.js';
 import {
   deriveRun, floorData, floorBattleRule, squareState, floorReached,
-  nextRecoveries, towerOutlook, styleUsage, nextSquareId, squareHistory, recoveryOutcomeFor, squareDef,
+  nextRecoveries, towerOutlook, styleUsage, nextSquareId, nextSquareIds, squareHistory, recoveryOutcomeFor, squareDef,
   validateOps, buffOutcomeFor, unlockGuidance,
   PACE_MIN_CLEARED_FLOORS,
   BUFF_SUBTYPES, BUFF_STAT_BY_SUBTYPE, BUFF_STAT_LABEL, BUFF_CAPS,
@@ -25,6 +25,7 @@ import {
 import {
   runEntries, archiveRun, aggregateRecords, paceBreakdown, closedDayText,
   formationBattleCounts, inclusiveDays, reachedFloorOf, megidoUsage,
+  pastRunExploreMembers, pastRunSegmentBattleMembers,
 } from './records.js';
 import {
   buildRecordsView, buildMegidoView, buildMegidoDetailSheet, buildMidRunView,
@@ -82,6 +83,8 @@ import {
   tenanaHolderLines, erekiApplierLines, erekiGrowerLine, erekiGrowerOrbLine,
   formulaLevel,
   isshinCapBonus, chiretsuDamagePct,
+  lineageLevel, lineageTallies, activeLineage,
+  LINEAGE_MIN_COUNT, LINEAGE_LV1_POINTS, LINEAGE_LV2_POINTS,
   hadanDamage, hadanFactor, goukenLines,
   enemyAttackEstimates, asmodeusThreshold,
   densetsuThreshold, densetsuNeeded, DENSETSU_MAX,
@@ -101,8 +104,9 @@ import {
   formationHasBombActions, formationHasWeakAction, isTypesOnlyOverall,
   memberActions, emptyField, checkAction, applyAction, effectiveAction,
   actionHasEffectAtAnyLevel,
-  removeBomb, removeDebuff, previewDetonation, solveComposition, buildReplayCtx, replayHands,
-  probeHand, solveSequence, formationLayout, bombKindLabel, targetsOf,
+  removeBomb, removeDebuff, previewDetonation, solveComposition,
+  procedureSteps, applyHypothetical, stripHypothetical,
+  formationLayout, bombKindLabel, targetsOf,
 } from './hbomb.js';
 import {
   createSim as kyoenCreateSim, applyFireAction as kyoenApplyFire,
@@ -119,6 +123,9 @@ import {
   formOf as kyoenFormOf, applyShift as kyoenShift,
   skillShifted as kyoenSkillShifted, applySkillShift as kyoenApplySkillShift,
   directHitDamage as kyoenDirectHit,
+  orbTraitTerrainDurationPlus as kyoenOrbDurationPlus,
+  meEffectTerrainDurationPlus as kyoenMeDurationPlus,
+  orbTraitTerrainDamagePct as kyoenOrbDamagePct,
   rowOfEnemy as kyoenRowOf, KYOEN_CORRECTION, CONVERTER_LEVEL as KYOEN_LEVEL,
 } from './kyoen.js';
 import {
@@ -137,7 +144,7 @@ import {
 } from './sheet.js';
 import {
   buildFormationEditor, buildFormationNameStep, buildSlotCandidates, buildOrbPicker,
-  buildEnemyPicker, buildReishouPicker, buildHbombDebuffPopup,
+  buildEnemyPicker, buildReishouPicker, buildHbombDebuffPopup, buildLineageInfo,
   buildKyoenAllocPopup, buildKyoenCounterPopup, buildChainPhotonPopup,
 } from './builder.js';
 
@@ -499,6 +506,25 @@ async function boot() {
     return counterPromise;
   };
 
+  // 系譜の定義（効果文・対応スタイル）は霊宝マスタと一緒に読む。
+  // 発動の判定は mechanics.js が持ち、定義は効果文の表示と
+  // スタイル条件の照合にだけ使う。
+  let lineageDefs = null; // Map: 系譜名 → { name, lv1, lv2, styles, notes }
+  let lineageStylesByName = null; // Map: 系譜名 → [スタイル名]
+  let lineagesPromise = null;
+  const ensureLineages = async () => {
+    if (!lineagesPromise) {
+      lineagesPromise = loader.loadLineages().catch(() => null);
+    }
+    const data = await lineagesPromise;
+    if (data && !lineageDefs) {
+      lineageDefs = new Map((data.lineages || []).map((l) => [l.name, l]));
+      lineageStylesByName = new Map(
+        (data.lineages || []).map((l) => [l.name, l.styles || []]));
+    }
+    return lineageDefs;
+  };
+
   // 霊宝マスタは編成まわりを開く時にだけ読む。
   let reishouById = null;
   let reishouPromise = null;
@@ -510,6 +536,9 @@ async function boot() {
     if (data && !reishouById) {
       reishouById = new Map(data.reishou.map((r) => [r.id, r]));
     }
+    // 系譜の発動表示（枠・確認・ピッカー）が定義を引くため、
+    // 霊宝を読む経路では系譜も揃えておく。
+    await ensureLineages();
     return reishouById;
   };
   const reishouNameText = (ids) => {
@@ -659,8 +688,61 @@ async function boot() {
       special: resolveSpecialReishou(d, Boolean(b && b.specialReishou)),
       bond: resolveBondSlots(d, Boolean(b && b.bondReishou)).some((v) => v !== 0),
       spdNotes,
+      // 発動中の系譜（2026-11-29）。判定は mechanics.js の
+      // activeLineage（同系譜3つ以上＋ポイント条件＋対応スタイル）。
+      // 発動が無ければ null で、表示側は行自体を出さない。
+      lineage: activeLineage(
+        equippedReishouRows(megidoId), b ? b.style : null, lineageStylesByName),
     };
   };
+
+  // 系譜の状態文（そのメギドの装備についての事実だけ）。
+  // 系譜の情報シートと、ピッカー集計の材料に使う。
+  const lineageStateOf = (megidoId, lineageName) => {
+    const t = lineageTallies(equippedReishouRows(megidoId))
+      .find((x) => x.lineage === lineageName);
+    if (!t) return { count: 0, points: 0, level: 0, styleOk: true, lackText: null };
+    const member = byId.get(megidoId);
+    const styles = lineageStylesByName ? lineageStylesByName.get(lineageName) : null;
+    const styleOk = !styles || !member || styles.includes(member.style);
+    const level = styleOk ? lineageLevel(t.count, t.points) : 0;
+    const lacks = [];
+    if (t.count < LINEAGE_MIN_COUNT) lacks.push(`あと${LINEAGE_MIN_COUNT - t.count}個`);
+    if (t.points < LINEAGE_LV1_POINTS) lacks.push(`あと${LINEAGE_LV1_POINTS - t.points}p`);
+    return {
+      count: t.count, points: t.points, level, styleOk,
+      lackText: lacks.length > 0 ? lacks.join('・') : null,
+    };
+  };
+
+  // 系譜の効果文シート（枠・確認・ピッカーの発動表示のタップ先）。
+  // back（任意）: 呼び出し元の再描画。openSheet は開く瞬間に下の
+  // ビュー（ピッカー・エディタの全画面層、マスシートのシート層）を
+  // 破棄するため、そのまま閉じると土台の画面まで落ちてしまう
+  // （2026-11-30 マスター指摘）。戻り先の申告がある時は、閉じる
+  // 操作（バー右上のボタン・シート外タップ）を「全部閉じてから
+  // 戻り先を再描画する」に振り分ける（検索の全文シートと同じ作法）。
+  // 申告が無ければ従来どおり全部閉じる。
+  function openLineageInfo(lineageName, megidoId, back) {
+    const def = lineageDefs ? lineageDefs.get(lineageName) : null;
+    if (!def) return;
+    const st = megidoId ? lineageStateOf(megidoId, lineageName) : null;
+    const content = buildLineageInfo({
+      name: lineageName,
+      lv1Text: def.lv1,
+      lv2Text: def.lv2,
+      notes: def.notes || '',
+      level: st ? st.level : 0,
+      stateText: !st ? ''
+        : !st.styleOk ? 'このメギドのスタイルでは発動しません'
+        : st.level > 0 ? `発動中: Lv${st.level}（${st.count}個・${st.points}p）`
+        : `未発動（${st.count}個・${st.points}p。${st.lackText}で発動）`,
+    });
+    const onCloseRequest = typeof back === 'function'
+      ? () => { overlay.close(); back(); }
+      : () => overlay.close();
+    overlay.openSheet(content, { onCloseRequest });
+  }
   // 装備の書き込み（メギド画面・構築画面の共通経路）。
   async function setMegidoReishou(megidoId, ids) {
     ensureDetailsMaterialized();
@@ -854,7 +936,7 @@ async function boot() {
   // 利用者が操作できるのは探索力の方）。
   function exploreRewardShort(def) {
     if (def.subType === 'recovery') {
-      const styleText = def.styleKind === 'fixed' ? `${STYLE_NAME[def.style]}固定` : 'ランダム（スタイルは結果で決まる）';
+      const styleText = def.styleKind === 'fixed' ? `${STYLE_NAME[def.style]}固定` : 'ランダム';
       return `${styleText}のコンディション回復（回復する人数と段階は期待度で決まる）`;
     }
     if (def.subType === 'tower_power') {
@@ -887,7 +969,7 @@ async function boot() {
     if (def.subType === 'recovery') {
       return def.styleKind === 'fixed'
         ? `${STYLE_NAME[def.style]}の疲れた仲間が回復する`
-        : '疲れた仲間が回復する（どのスタイルかは結果で決まる）';
+        : '疲れた仲間が回復する';
     }
     if (def.subType === 'tower_power') return '塔破力が戻る';
     const label = {
@@ -1067,6 +1149,7 @@ async function boot() {
         return {
           label: m.label,
           isLeader: m.isLeader,
+          megidoId: m.megidoId || null,
           name: m.name,
           style: m.style,
           className: m.className || null,
@@ -1991,20 +2074,26 @@ async function boot() {
   // 脅威の切り分けを担う。追記15: 導出は同マスの別種の能力文を混ぜる
   // ことがあるため、種別ごとの著述で置き換える）。
   // 耐性一覧の表（2026-11-26 判断、resistance-table-work）:
-  // マス単位で1つ。行 = 状態異常・効果の項目（そのマスの全構成員の
-  // 記号表の和集合）、列 = 敵（本体＋取り巻き、編成の並び順）。
+  // 行 = 状態異常・効果の項目（記号表の和集合）、列 = 敵（本体＋
+  // 取り巻き、編成の並び順）。
   // セルは VH の記号だけ（画面に「VH」の表記は出さない）。
   // 本体の表は種の symbolTable、取り巻きは生成データの
   // minionTables を使う。取り巻きに固有の表が無ければ、その列は
   // 全て「ー」（データ無しを埋めない）。同じ名前・同じ表の列は
   // 1列に寄せる（地縛霊×4 のような同名反復を4列にしない）。
   // 行の並びは本体の表の順を先にし、取り巻きだけの項目を後ろに足す。
-  function resistTableVm(def) {
+  // 表示範囲（2026-11-27 決定、enemy-profile-spec §7）: 複数種の
+  // マスでは、選択中の敵グループ（種）の分だけを出す。同居する
+  // 他種の列は混ぜない。種の解決は対策節の enemyTab と同じで、
+  // 呼び出し側（counterVm）が解決して渡す。版166で見積もり・
+  // 保持編成が選択中の種に追随したのと同じ考え方。
+  function resistTableVm(def, activeName) {
     if (!floorEnemies || !floorEnemies.enemies) return null;
     const columns = [];
     const seen = new Set();
     const bodyTables = [];
-    for (const speciesName of def.enemies || []) {
+    const speciesNames = activeName ? [activeName] : [];
+    for (const speciesName of speciesNames) {
       const fact = floorEnemies.enemies[speciesName];
       if (!fact) continue;
       const res = fact.resistances || {};
@@ -2174,7 +2263,7 @@ async function boot() {
     const enemyTab = sheetCtx && enemies.some((e) => e.name === sheetCtx.enemyTab)
       ? sheetCtx.enemyTab
       : (enemies.length > 0 ? enemies[0].name : null);
-    return { enemies, enemyTab, demandWarnings, resistTable: resistTableVm(def) };
+    return { enemies, enemyTab, demandWarnings, resistTable: resistTableVm(def, enemyTab) };
   }
 
   // 編成構築のターゲットが制限下か。判定の正はマスのルール
@@ -2906,6 +2995,15 @@ async function boot() {
       formations: formationsData.formations, structure,
       cleared: derived.cleared, fromFloor: ctx.floor,
     });
+    // 前回の記録の印（版185、マスター承認）: 前回のランでこのマスの
+    // 探索に出た人と、前回のランでこのマスから次の回復マスまでの
+    // 区間の戦闘に出た人を、候補の行で確認できるようにする。区間の
+    // 終わりは需要（型4）と同じ定義（次の回復マスのある階まで）。
+    // 今のランの使用はコンディションで見えているため対象にしない。
+    const pastExploreIds = pastRunExploreMembers(structure, records.runs, ctx.squareId);
+    const pastBattleIds = pastRunSegmentBattleMembers(
+      structure, records.runs, ctx.squareId,
+      demandRangeEndFloor(structure, derived.cleared, ctx.floor));
     const target = pick.targetId ? byId.get(pick.targetId) : null;
     const vm = {
       swipeHint: !settings.swipeHintSeen,
@@ -2921,6 +3019,10 @@ async function boot() {
           sub.push(facts.demandMark.label);
         }
         if (facts.planText) sub.push(facts.planText);
+        // 前回の記録の印（事実の表示だけ。警告扱いにはしない）。
+        const pastMarks = [];
+        if (pastExploreIds.has(r.id)) pastMarks.push('前回の探索メンバー');
+        if (pastBattleIds.has(r.id)) pastMarks.push('前回この区間の戦闘メンバー');
         return {
           id: r.id,
           name: r.name,
@@ -2930,6 +3032,7 @@ async function boot() {
           matchedClass: facts.matchedClass,
           meta: `探索力 ${Math.round(r.power)}／${CONDITION_STAGES[r.stage]}→探索後 ${CONDITION_STAGES[exploreAfterStage(r.stage)]}`,
           sub: sub.join('／') || null,
+          pastMarks,
         };
       }),
       showRemove: pick.mode === 'swap',
@@ -3380,7 +3483,11 @@ async function boot() {
     // 値打ちの判定（M3・拡張1）: 能力上昇マスでは取得量の見込み・
     // 蓄積・残り進路から、戦闘マスでは「勝つと開く能力上昇マス」から
     // 組み立てる（worth.js）。割に合わないと導出できる場合だけ
-    // 判定文（verdict）を出す。
+    // 判定文（verdict）を出す。節の見出しは分岐ごとに持たせる
+    // （能力上昇マス=「期待度と効果の関係」、戦闘マス=「勝つと開く
+    // マス」）。v126 の改名は節部品の共用で戦闘マス側にも効いて
+    // いたが、中身（勝つと何が開くか）に合わないため分けた
+    // （2026-11-28 マスター許可）。
     let worth = null;
     if (BUFF_SUBTYPES.has(def.subType) && state !== 'done') {
       const w = buffWorth({
@@ -3388,13 +3495,13 @@ async function boot() {
         totals: derived.buffs[def.style], raw: derived.buffRaw[def.style],
         route: remainingRoute(structure, derived.cleared, Math.max(ctx.floor, derived.currentFloor)),
       });
-      worth = { outlookLines: w.outlookLines, noteLines: w.noteLines, verdict: w.verdict };
+      worth = { title: '期待度と効果の関係', outlookLines: w.outlookLines, noteLines: w.noteLines, verdict: w.verdict };
     } else if (def.type === 'battle' && state === 'open') {
       const w = battleWorth({
         structure, explorationModel: structure.explorationModel,
         cleared: derived.cleared, squareId: ctx.squareId, buffRaw: derived.buffRaw,
       });
-      if (w) worth = { outlookLines: [], noteLines: w.lines, verdict: w.verdict };
+      if (w) worth = { title: '勝つと開くマス', outlookLines: [], noteLines: w.lines, verdict: w.verdict };
     }
 
     // 結果を直す（H2）: 結果のあるマスに出す。
@@ -3900,6 +4007,15 @@ async function boot() {
   const sheetCallbacks = {
     onOpenFormations: () => openFormationList('select'),
     onReselect: () => openFormationList('select'),
+    // 確認枠の系譜の発動表示のタップ先（効果文シート）。戻ると
+    // マスシートを組み直す（シート層が破棄されているため）。
+    onLineageTap: (slot) => {
+      if (slot && slot.megidoId && slot.reishouSummary && slot.reishouSummary.lineage) {
+        openLineageInfo(slot.reishouSummary.lineage.name, slot.megidoId, () => {
+          if (sheetCtx) renderSquareSheet();
+        });
+      }
+    },
     // 敵シートの種タブと耐性アコーディオン（途中状態を変えて
     // 組み直すだけ。記録はしない）。
     onEnemyTab: (name) => {
@@ -5120,12 +5236,16 @@ async function boot() {
   }
 
 
-  // ---- Hボムプランナー（2026-11-19 実装フライト） ----
+  // ---- Hボムプランナー（2026-11-19 実装フライト、2026-11-28
+  // 手順形へ作り替え） ----
   // 置き場所は編成エディタと戦闘マスのシート（SW95）。表示条件は「編成にHボム技を持つ
   // メギドが1人以上いること」（装備オーブで持つ場合も含む）。
   // 敵は選択中ステージの敵の取り巻き編成全員（マスのルールで
   // ステータスを補正した値）。初期状態は空で、「おまかせ」で
-  // ツールが出した最適解が入る。計算は js/hbomb.js が正本。
+  // ツールが出した倒せる手順が入る。状態は「場」と「手順（手の
+  // 並び）」で持ち、手順の各行の表示（倍率・補正の動き・重さ）は
+  // js/hbomb.js の procedureSteps が場を再生して出す。計算は
+  // js/hbomb.js が正本。
   function hbombMembers(slots) {
     if (!slots) return [];
     return slots.map((slot, index) => {
@@ -5198,39 +5318,6 @@ async function boot() {
     const enemies = hbombTargetPartyIn(squares, enemyName);
     if (!enemies.length) return null;
     return { data, members, enemies };
-  }
-
-  // リヴァイアサンがリーダーの時、対象枠のバーストメンバーが
-  // Hボム付与で覚醒+1になる（ME原文から生成した索引で判定）。
-  function hbombMeGaugeMembers(members) {
-    const data = counterData ? counterData.hbombData : null;
-    const leader = members.find((m) => m.slotIndex === 2);
-    if (!data || !leader || !data.me) return new Set();
-    const set = new Set();
-    for (const e of data.me.gaugeOnBomb || []) {
-      if (e.leaderId !== leader.id) continue;
-      const slotIdx = ME_SLOT_KEYS.indexOf(e.slot);
-      const m = members.find((mm) => mm.slotIndex === slotIdx);
-      if (!m) continue;
-      const styleCond = String(e.condition || '').split('+').map((s) => s.trim())
-        .find((s) => ['ラッシュ', 'カウンター', 'バースト'].includes(s));
-      if (styleCond && m.style !== styleCond) continue;
-      set.add(m.id);
-    }
-    return set;
-  }
-
-  function hbombSecretGauges(members) {
-    const data = counterData ? counterData.hbombData : null;
-    const map = new Map();
-    if (!data) return map;
-    for (const m of members) {
-      const rec = data.megido[m.id];
-      if (rec && rec.actions.some((a) => a.secret) && typeof rec.gauge === 'number') {
-        map.set(m.id, rec.gauge);
-      }
-    }
-    return map;
   }
 
   function hbombActionParts(ctx, field, turnHint) {
@@ -5313,12 +5400,14 @@ async function boot() {
     ]);
     if (!holder.hbomb || holder.hbomb.sig !== sig) {
       holder.hbomb = {
-        sig, mode: 'ren', target: 0, field: null, hands: [], detonateTurn: 3,
+        sig, target: 0, field: null, hands: [], hypos: [],
       };
     }
     const st = holder.hbomb;
     if (st.target >= enemies.length) st.target = 0;
     if (!st.field) st.field = emptyField(enemies);
+    if (!Array.isArray(st.hands)) st.hands = [];
+    if (!Array.isArray(st.hypos)) st.hypos = [];
     // 種類だけの弱体行動は、編成に虚弱の手がある時だけ候補に出す
     // （虚弱の数えにしか効かないため。エンジンの探索と同じ方針）。
     const hasWeakAction = formationHasWeakAction(data, members);
@@ -5348,27 +5437,10 @@ async function boot() {
     }
 
     // 付着の一覧（ポップアップ用）: 敵に付いている弱体・状態異常を
-    // 発生源つきで並べる。ref は取り除きの指定子（錬モードは場の
-    // 付着の位置、ターン数モードは発生源の手の番号）。ターン数
-    // モードでは起爆ターンに有効かどうかも持つ。
+    // 発生源つきで並べる。ref は場の付着の位置（取り除きの指定子）。
     const hbombAttachmentsOf = (e) => (
       (e.debuffs || []).map((d, di) => {
         const turnsText = d.turns >= 99 ? '永続' : `${d.turns}ターン`;
-        if (st.mode === 'turn') {
-          const active = d.appliedTurn <= st.detonateTurn
-            && st.detonateTurn < d.appliedTurn + d.turns;
-          return {
-            ref: typeof d.hand === 'number' ? d.hand : -1,
-            label: d.type === '防御力低下'
-              ? `防御力低下${Math.round((d.pct || 0) * 100)}%` : d.type,
-            source: [d.byName, d.medium && d.actionName ? `${d.medium}「${d.actionName}」` : '']
-              .filter(Boolean).join(' '),
-            meta: `${d.appliedTurn}ターン目に付与・${turnsText}`
-              + (typeof d.hand === 'number' ? `・${d.hand + 1}手目` : '')
-              + (active ? '' : '・起爆時は切れています'),
-            active,
-          };
-        }
         return {
           ref: di,
           label: d.type === '防御力低下'
@@ -5381,8 +5453,8 @@ async function boot() {
       })
     );
 
-    // 敵ごとの結果行（錬モードとターン数モードで同じ形。ボムの
-    // 材料だけが違う: 錬は現在の場、ターン数は再生した場）。
+    // 敵ごとの結果行。ボムの材料は現在の場（手順を再生した場に
+    // 仮のボムを重ねたもの）。
     const hbombEnemyVms = (preview, bombEnemies) => enemies.map((e, i) => {
       const pv = preview.perEnemy[i];
       // 蘇生する敵は、蘇生分まで含めたHPで表示し、判定もその分で
@@ -5405,103 +5477,102 @@ async function boot() {
         bombs: bombEnemies[i].bombs.map((b) => ({
           kind: b.kind,
           boosted: (b.boost || 0) > 0,
-          label: `${bombKindLabel(b.kind)}${Math.round(b.mult * 10) / 10}${b.kind === 'ren' ? `・素材${Math.min(b.count || 0, 30)}` : ''}${(b.boost || 0) > 0 ? '↑' : ''}`,
+          hypo: Boolean(b.hypo),
+          label: `${b.hypo ? '仮' : ''}${bombKindLabel(b.kind)}${Math.round(b.mult * 10) / 10}${b.kind === 'ren' && !b.hypo ? `・素材${Math.min(b.count || 0, 30)}` : ''}${(b.boost || 0) > 0 ? '↑' : ''}`,
         })),
       };
     });
 
-    if (st.mode === 'ren') {
-      const field = st.field;
-      const preview = previewDetonation(field);
-      const enemyVms = hbombEnemyVms(preview, field.enemies);
-      const actions = [];
-      for (const m of members) {
-        for (const actx of memberActions(data, m)) {
-          if (!actionHasEffectAtAnyLevel(actx.action)) continue;
-          if (!hasWeakAction && isTypesOnlyOverall(actx.action)) continue;
-          const chk = checkAction(field, actx, st.target, { secretUsed: field.secretUsed });
-          actions.push({
-            memberId: m.id, actionKey: actx.action.key,
-            ...hbombActionParts(actx, field, 0), ok: chk.ok, reason: chk.reason,
-          });
-        }
-      }
-      // 秘奥義が場に出ていたら、使えるターンを注記する。
-      const secretBomb = field.enemies.flatMap((e) => e.bombs).find((b) => b.medium === '秘奥義');
-      if (secretBomb) {
-        const holder = members.find((m) => m.name === secretBomb.byName);
-        const g = holder ? hbombSecretGauges(members).get(holder.id) : null;
-        if (typeof g === 'number') notes.push(`秘奥義は${g}ターン目から使えます`);
-      }
-      return {
-        mode: 'ren',
-        rows: layout.rows,
-        enemies: enemyVms,
-        selectedTarget: st.target,
-        factorText: preview.simulCount >= 2
-          ? `同時爆破補正 ×${Math.round(preview.factor * 10) / 10}（ボム${preview.simulCount}個）` : null,
-        actions,
-        detonateTurn: st.detonateTurn,
-        steps: [],
-        clockText: null,
-        clockOk: true,
-        notes,
-      };
-    }
-
-    // ターン数モード: 状態は手の並びから再生計算する。
-    const rctx = buildReplayCtx(data, members, enemies, {
-      meGaugeMembers: hbombMeGaugeMembers(members),
-      secretGaugeOf: hbombSecretGauges(members),
-    });
-    const replay = replayHands(rctx, st.hands, st.detonateTurn);
-    const preview = replay.preview;
-    const enemyVms = hbombEnemyVms(preview, replay.field.enemies);
-    const steps = replay.steps.map((s, i) => ({
-      index: i,
-      turn: s.turn,
-      label: `${s.memberName} ${s.medium}「${s.actionName}」${s.targetName ? ` → ${s.targetName}` : ''}`,
-      note: s.note,
-      ok: s.ok,
-      reason: s.reason,
-    }));
+    // 手順の再生: 手の並びから場を作り直し、各行の動き
+    // （倍率・同時爆破補正・重さ）を付ける。手順が無い（ボムを
+    // 直接外す等で並びと場がずれた）場合は、場をそのまま使い
+    // 手順は出さない。
+    const proc = st.hands ? procedureSteps(data, members, enemies, st.hands) : null;
+    const baseField = proc && proc.allOk ? proc.field : st.field;
+    // 仮のボムは手順の外に重ねる（結果は必ず分けて出す）。
+    let field = baseField;
+    for (const h of st.hypos) field = applyHypothetical(field, h.enemyIdx, h.kind, h.mult);
+    const preview = previewDetonation(field);
+    const realPreview = st.hypos.length ? previewDetonation(baseField) : preview;
+    const enemyVms = hbombEnemyVms(preview, field.enemies);
     const actions = [];
     for (const m of members) {
       for (const actx of memberActions(data, m)) {
+        if (!actionHasEffectAtAnyLevel(actx.action)) continue;
         if (!hasWeakAction && isTypesOnlyOverall(actx.action)) continue;
-        const probe = probeHand(rctx, replay, {
-          memberId: m.id, actionKey: actx.action.key, target: st.target,
-        });
+        const chk = checkAction(baseField, actx, st.target, { secretUsed: baseField.secretUsed });
         actions.push({
           memberId: m.id, actionKey: actx.action.key,
-          ...hbombActionParts(actx, replay.field, Math.max(1, replay.turnsUsed)),
-          ok: probe.ok, reason: probe.reason,
+          ...hbombActionParts(actx, baseField, 0), ok: chk.ok, reason: chk.reason,
         });
       }
     }
+    const fmtMult = (n) => String(Math.round(n * 10) / 10);
+    const fmtFactor = (n) => String(Math.round(n * 10) / 10);
+    const steps = proc && proc.allOk ? proc.steps.map((s, i) => {
+      const moves = [];
+      if (s.multAfter !== s.multBefore) {
+        moves.push(`倍率 ${fmtMult(s.multBefore)}→${fmtMult(s.multAfter)}`);
+      }
+      if (s.factorAfter !== s.factorBefore) {
+        moves.push(`同時爆破 ×${fmtFactor(s.factorBefore)}→×${fmtFactor(s.factorAfter)}`);
+      }
+      if (typeof s.enhancePct === 'number') {
+        moves.push(`強化 +${Math.round(s.enhancePct * 100)}%`);
+      }
+      return {
+        index: i,
+        label: `${s.memberName} ${s.medium}「${s.name}」${s.targetName ? ` → ${s.targetName}` : ''}`,
+        moves,
+        weight: s.weight,
+        ok: s.ok,
+        reason: s.reason,
+      };
+    }) : [];
+    // 結果の文面: 仮のボムがある時は、仮込みの結果と実在の手
+    // だけの結果を必ず分ける。「最短」「最適」とは言わない。
+    let conclusionText = null;
+    if (st.hypos.length) {
+      const remain = realPreview.perEnemy
+        .map((p, i) => (!p.kills && typeof p.shortfall === 'number'
+          ? `${enemies[i].name}があと ${fmt(p.shortfall)}` : null))
+        .filter(Boolean);
+      conclusionText = preview.allKilled
+        ? `仮のボム込みなら全員倒せる（実在の手だけでは${remain.length ? remain.join('、') : '倒し切れない'}）`
+        : '仮のボム込みでも倒し切れない';
+    } else if (proc && proc.steps.length) {
+      conclusionText = preview.allKilled
+        ? 'この手順で全員倒せる'
+        : `この手順では倒し切れない（${
+          preview.perEnemy
+            .map((p, i) => (!p.kills && typeof p.shortfall === 'number'
+              ? `${enemies[i].name}があと ${fmt(p.shortfall)}` : null))
+            .filter(Boolean).join('、')}）`;
+    }
+    if (proc && proc.allOk && !proc.deadlineOk) {
+      notes.push('導火線の締切を超えている手順です（置いたボムが起爆前に弾ける組み合わせになっています）');
+    }
     return {
-      mode: 'turn',
       rows: layout.rows,
       enemies: enemyVms,
       selectedTarget: st.target,
+      busy: Boolean(st.busy),
       factorText: preview.simulCount >= 2
         ? `同時爆破補正 ×${Math.round(preview.factor * 10) / 10}（ボム${preview.simulCount}個）` : null,
       actions,
-      detonateTurn: st.detonateTurn,
       steps,
-      clockText: st.hands.length
-        ? (replay.clockError || `${replay.clockTurn}ターン目に爆発します`) : null,
-      clockOk: !replay.clockError && replay.steps.every((s) => s.ok),
+      conclusionText,
+      hypo: { kinds: ['fast', 'heavy', 'ren'], targetName: enemies[st.target].name },
       notes,
     };
   }
 
   // 付着一覧のポップアップ: 敵の弱体・虚弱チップのタップで開く
-  // シート。項目のタップで付着を取り除き（錬モードは場の付着を
-  // 1件、ターン数モードは発生源の手を1つ）、一覧を開き直す。
-  // 残りが無くなれば閉じてエディタへ戻る。取り除きは場・並びの
-  // 状態そのものを変えるため、プレビュー・弱体済みの判定・
-  // おまかせの前提も全て新しい状態で計算される。
+  // シート。項目のタップで付着を1件取り除き、一覧を開き直す。
+  // 残りが無くなれば閉じてエディタへ戻る。取り除きは場の状態
+  // そのものを変えるため、プレビュー・弱体済みの判定・
+  // おまかせの前提も全て新しい状態で計算される（手順の並びは
+  // 場と対応が崩れるため破棄する）。
   // チェインの手組み: 行動のフォトンをタップした時に開く、
   // その手で使う行動の選択ポップアップ。選ぶと overrides に
   // 記録して組み直す（その手より後ろの指定は組み直しで意味が
@@ -5572,20 +5643,16 @@ async function boot() {
     if (!e) return;
     const content = buildHbombDebuffPopup({
       enemyName: e.name,
-      note: st.mode === 'turn'
-        ? 'タップすると、その弱体・状態異常を付けた手を取り除きます（その手で付けたボムも一緒に外れます）。'
-        : 'タップすると、その弱体・状態異常を取り除きます。',
+      note: 'タップすると、その弱体・状態異常を取り除きます（手順の並びは崩れるため、手順の表示は消えます）。',
       items: (e.attachments || []).map((a) => ({
         ref: a.ref, label: a.label, source: a.source, meta: a.meta,
       })),
     }, {
       onRemove: (ref) => {
-        if (st.mode === 'turn') {
-          if (typeof ref === 'number' && ref >= 0) {
-            st.hands = st.hands.filter((_, i) => i !== ref);
-          }
-        } else if (st.field) {
+        if (st.field) {
           st.field = removeDebuff(st.field, enemyIdx, ref);
+          // 場を直接変えたため、手順の並びとは対応が崩れる。
+          st.hands = null;
         }
         const next = hbombSectionVmFor(env);
         const left = next && next.enemies[enemyIdx]
@@ -5848,24 +5915,73 @@ async function boot() {
     return { data, members, choices, enemies };
   }
 
-  // 炎上発生者がリーダーの ME で受ける地形ダメージ補正（「地形による
-  // ダメージが◯%上昇する」等）。照合は ME 要約と同じ規則。
-  function kyoenMeTerrainCorrection(slots, applier) {
-    if (!counterData || !counterData.meData) return 0;
+  // 炎上発生者に効く、リーダーの ME の枠効果（その枠の条件に合う
+  // ものだけ）。地形まわりの ME 材料はここから読む。照合は ME
+  // 要約と同じ規則。
+  function kyoenMeSlotEntries(slots, applier) {
+    if (!counterData || !counterData.meData) return [];
     const leaderSlot = slots ? slots[2] : null;
-    if (!leaderSlot || !leaderSlot.megidoId) return 0;
+    if (!leaderSlot || !leaderSlot.megidoId) return [];
     const rec = counterData.meData.megido[leaderSlot.megidoId];
     const me = rec && rec.massEffect;
-    if (!me || !me.slots) return 0;
+    if (!me || !me.slots) return [];
     const entries = me.slots[ME_SLOT_KEYS[applier.slotIndex]] || [];
+    return entries.filter((e) => e && typeof e.effect === 'string'
+      && meConditionVerdict(e.condition, applier) === 'match');
+  }
+
+  // 炎上発生者がリーダーの ME で受ける地形ダメージ補正（「地形による
+  // ダメージが◯%上昇する」等）。
+  function kyoenMeTerrainCorrection(slots, applier) {
     let sum = 0;
-    for (const e of entries) {
-      if (!e || typeof e.effect !== 'string') continue;
+    for (const e of kyoenMeSlotEntries(slots, applier)) {
       const m = e.effect.match(/地形(?:による)?ダメージが([0-9]+(?:\.[0-9]+)?)%上昇/);
-      if (!m) continue;
-      if (meConditionVerdict(e.condition, applier) === 'match') sum += Number(m[1]) / 100;
+      if (m) sum += Number(m[1]) / 100;
     }
     return sum;
+  }
+
+  // 炎上発生者がリーダーの ME で受ける「地形の持続ターン+1」。
+  function kyoenMeTerrainDurationPlus(slots, applier) {
+    return kyoenMeSlotEntries(slots, applier)
+      .some((e) => kyoenMeDurationPlus(e.effect));
+  }
+
+  // 炎上発生者の装備オーブが持つ地形まわりの材料（特性文の原文
+  // 照合。ID では引かない）。地形ダメージは最大強化側の値。
+  function kyoenOrbTerrainOf(member) {
+    const orb = member && member.orbId && orbsById ? orbsById.get(member.orbId) : null;
+    if (!orb) return { durationPlus: false, damagePct: 0, orbName: null };
+    return {
+      durationPlus: kyoenOrbDurationPlus(orb.trait),
+      damagePct: kyoenOrbDamagePct(orb.trait),
+      orbName: orb.name,
+    };
+  }
+
+  // 発生者に持続+1 が入るか（オーブ特性か ME 枠効果。両方あって
+  // も +1 は1回だけ）。炎上の選択肢の注記にも使う。
+  function kyoenTerrainDurationPlusFor(slots, applier) {
+    return kyoenOrbTerrainOf(applier).durationPlus
+      || kyoenMeTerrainDurationPlus(slots, applier);
+  }
+
+  // 地形決定に使う補正材料の合成（発生者について）:
+  // - durationPlus: 持続+1 が入るか。durationSource は表示用の
+  //   出どころ（'orb' | 'me'）。効くのは最初に地形を貼る時だけ
+  //   で、上書きでは足し直さない（呼ぶのは地形決定だけ）。
+  // - mePct / orbPct: 地形ダメージ補正に足す割合（ME 分・オーブ分）。
+  function kyoenTerrainSetupFor(slots, applier) {
+    const orbT = kyoenOrbTerrainOf(applier);
+    const mePlus = kyoenMeTerrainDurationPlus(slots, applier);
+    return {
+      durationPlus: orbT.durationPlus || mePlus,
+      durationSource: orbT.durationPlus ? 'orb' : (mePlus ? 'me' : null),
+      durationOrbName: orbT.durationPlus ? orbT.orbName : null,
+      mePct: kyoenMeTerrainCorrection(slots, applier),
+      orbPct: orbT.damagePct,
+      orbName: orbT.orbName,
+    };
   }
 
   function kyoenSectionVm() {
@@ -5888,6 +6004,7 @@ async function boot() {
     if (!holder.kyoen || holder.kyoen.sig !== sig) {
       holder.kyoen = {
         sig, enjouUid: null, convertUid: null, target: 0, sim: null, lastEvent: null,
+        setupTerrain: null, // 地形決定の補正材料（内訳表示用。kyoenTerrainSetupFor の結果＋適用した持続）
         setupAlloc: null, // 地形決定で使う炎上の割り振り（{ uid, hits }）
         allocPopup: null, // 割り振りポップアップの開いている状態
       };
@@ -5937,20 +6054,25 @@ async function boot() {
           || (en.action.range === 'single' && i === st.target)
         ));
         const covered = enemies.map((e, i) => !e.flying && !e.terrainNull && inRange[i]);
+        // 地形の補正材料（発生者について。持続+1 は最初に地形を
+        // 貼るこの時だけ。上書きでは足し直さない）。
+        const tSetup = kyoenTerrainSetupFor(env.slots(), en.member);
+        const terrainDuration = en.action.duration + (tSetup.durationPlus ? 1 : 0);
         const sim = kyoenCreateSim({
           enemies,
           terrain: {
             mult: en.action.mult,
-            duration: en.action.duration,
+            duration: terrainDuration,
             range: en.action.range,
             anchor: st.target,
             applierAtk: en.member.atk,
             converterLv: KYOEN_LEVEL,
-            correction: KYOEN_CORRECTION + kyoenMeTerrainCorrection(env.slots(), en.member),
+            correction: KYOEN_CORRECTION + tSetup.mePct + tSetup.orbPct,
           },
           covered,
           inRange,
         });
+        st.setupTerrain = { ...tSetup, duration: terrainDuration };
         // バレット消費形の炎上（ベリアルB）は、地形決定の段階
         // だけバレットありとして、その倍率で直接ダメージを
         // 当てる（以後の敷き直しは通常形で扱う）。
@@ -5982,7 +6104,7 @@ async function boot() {
           if (ch.action.shiftTo) kyoenShift(sim, ch.member.id, ch.action.shiftTo);
         }
         st.sim = sim;
-        st.setupSummary = `${en.member.name}の炎上（倍率${en.action.mult}・${KYOEN_RANGE_LABEL[en.action.range]}）を${cv.member.name}が狂炎化`;
+        st.setupSummary = `${en.member.name}の炎上（倍率${en.action.mult}・${KYOEN_RANGE_LABEL[en.action.range]}）を${cv.member.name}が狂炎化・持続${terrainDuration}ターン${tSetup.durationPlus ? '（+1込み）' : ''}`;
       }
     }
     const enjouChoices = [];
@@ -6022,14 +6144,22 @@ async function boot() {
         delayedChoices.push({ uid: ch.uid, label: choiceLabel(ch), sub, on: armed });
       } else if (ch.action.type === 'enjou') {
         const ra = resolvedChoice(ch);
-        let sub = ch.action.levels
-          ? `Lv${ra.lv} 倍率${ra.mult}・${ra.duration}ターン・${KYOEN_RANGE_LABEL[ra.range]}（使うたびにLvアップ）`
-          : `倍率${ch.action.mult}・${ch.action.duration}ターン・${KYOEN_RANGE_LABEL[ch.action.range]}`;
-        if (ra.allocMax !== undefined) sub += '・使う時に火の割り振り';
-        if (ch.action.bullet) sub += '・地形決定はバレット消費形';
+        // この発生者に持続+1 が入る場合は、持続の数の理由として
+        // 地形決定の選択肢にも出す（適用は地形決定の時だけ。
+        // 敷き直しでは足し直さないため、敷き直し用の subPlain
+        // には出さない）。
+        const durPlusText = kyoenTerrainDurationPlusFor(env.slots(), ch.member) ? '・持続+1' : '';
+        const subWith = (plus) => (ch.action.levels
+          ? `Lv${ra.lv} 倍率${ra.mult}・${ra.duration}ターン${plus}・${KYOEN_RANGE_LABEL[ra.range]}（使うたびにLvアップ）`
+          : `倍率${ch.action.mult}・${ch.action.duration}ターン${plus}・${KYOEN_RANGE_LABEL[ch.action.range]}`);
+        let sub = subWith(durPlusText);
+        let subPlain = subWith('');
+        if (ra.allocMax !== undefined) { sub += '・使う時に火の割り振り'; subPlain += '・使う時に火の割り振り'; }
+        if (ch.action.bullet) { sub += '・地形決定はバレット消費形'; subPlain += '・地形決定はバレット消費形'; }
         enjouChoices.push({
           uid: ch.uid, label: choiceLabel(ch),
           sub: formDecorate(ch, sub),
+          subPlain: formDecorate(ch, subPlain),
           on: st.enjouUid === ch.uid,
         });
       } else if (ch.action.type === 'convert') {
@@ -6146,8 +6276,27 @@ async function boot() {
         ? '敵にかばう持ちがいます。かばうは再現しておらず、直接ダメージの行き先は実ゲームと異なる場合があります。'
         : '',
       setupSummary: sim ? st.setupSummary : '',
+      // 地形ダメージ補正の内訳（狂炎+100%／ME分／オーブ分）と、
+      // 持続+1 の出どころ。地形決定で合成した材料（st.setupTerrain）
+      // から作る。数には出どころが要るため、地形の表示のすぐ下に
+      // 置く（builder 側）。
+      terrainNote: sim && st.setupTerrain ? (() => {
+        const t = st.setupTerrain;
+        const pctText = (p) => `${Math.round(p * 100)}%`;
+        const parts = [`狂炎+100%`];
+        if (t.mePct > 0) parts.push(`ME+${pctText(t.mePct)}`);
+        if (t.orbPct > 0) parts.push(`オーブ+${pctText(t.orbPct)}`);
+        let text = `地形ダメージ補正の内訳: ${parts.join('・')}`;
+        if (t.durationPlus) {
+          text += t.durationSource === 'orb'
+            ? `／持続+1はオーブ「${t.durationOrbName}」の特性`
+            : '／持続+1はMEの枠効果';
+        }
+        return text;
+      })() : '',
       enjouChoices, convertChoices, fireChoices, groundChoices, delayedChoices, shiftChoices,
-      relayChoices: sim ? enjouChoices : [],
+      // 敷き直しのチップでは持続+1 を出さない（足し直さないため）。
+      relayChoices: sim ? enjouChoices.map((c) => ({ ...c, sub: c.subPlain })) : [],
       eventText: sim ? (st.lastEvent || '') : '',
       reserveText: sim && sim.reserves && sim.reserves.length
         ? sim.reserves.map((r) => `リザーブ: ${r.label}（あと${r.turnsLeft}ターン・ターン終了時に発動）`).join('／')
@@ -6740,7 +6889,9 @@ async function boot() {
           .map((k) => `${REISHOU_STAT_LABEL[k]}+${r.stats[k]}`)
         : [];
       const meta = [
-        r.lineage ? `系譜: ${r.lineage}` : '系譜: なし',
+        r.lineage
+          ? `系譜: ${r.lineage}${typeof r.lineagePoints === 'number' ? ` ${r.lineagePoints}p` : ''}`
+          : '系譜: なし',
         statParts.join('・'),
         r.size ? `大きさ: ${r.size}` : '',
         r.effects || '',
@@ -6753,6 +6904,7 @@ async function boot() {
         // 行の3行固定の材料（2026-11-25 再設計）: meta の連結文と
         // 同じ材料を、名前の横／ステータス行／効果行に分けて渡す。
         lineage: r.lineage || null,
+        lineagePoints: typeof r.lineagePoints === 'number' ? r.lineagePoints : null,
         size: r.size || null,
         statsText: statParts.join('・'),
         effectsText: r.effects || '',
@@ -6781,11 +6933,32 @@ async function boot() {
       next.splice(idx, 1);
       return spdWithEquip(next);
     })();
+    // 系譜の集計（2026-11-29）: 現在の装備について、系譜ごとの
+    // 個数・合計ポイント・発動状態。組み合わせを考える場所なので、
+    // 発動まであといくつ/何点かまで含める。付け替えは即時に反映
+    // される（onPick がその場で装備を変えて組み直す）ため、行ごと
+    // の付け替えプレビューは置かず、この集計が追随する形にする。
+    const lineageTalliesVm = lineageTallies(
+      picked.map((rid) => (reishouById ? reishouById.get(rid) : null)).filter(Boolean),
+    ).map((t) => {
+      const st = lineageStateOf(member.id, t.lineage);
+      return {
+        name: t.lineage,
+        count: t.count,
+        points: t.points,
+        level: st.level,
+        styleOk: st.styleOk,
+        lackText: st.lackText,
+        toLv2Text: st.level === 1
+          ? `あと${LINEAGE_LV2_POINTS - t.points}pでLv2` : null,
+      };
+    });
     const vm = {
       memberName: member.name,
       query: reishouPickCtx.query,
       lineages,
       lineageFilter: reishouPickCtx.lineage,
+      lineageTallies: lineageTalliesVm,
       filterOpen: Boolean(reishouPickCtx.filterOpen),
       slots,
       activeSlot: reishouPickCtx.slotIndex,
@@ -6825,6 +6998,15 @@ async function boot() {
       if (!reishouPickCtx) return;
       reishouPickCtx.lineage = lineage;
       renderReishouPicker();
+    },
+    onLineageInfo: (lineage) => {
+      if (!reishouPickCtx) return;
+      // 戻るとピッカーを組み直す。文脈（対象・選択中の枠・検索・
+      // フィルタ）は reishouPickCtx に残っており、スクロールは
+      // scrollKey の保持機構で戻る。
+      openLineageInfo(lineage, reishouPickCtx.megidoId, () => {
+        if (reishouPickCtx) renderReishouPicker();
+      });
     },
     onToggleFilter: () => {
       if (!reishouPickCtx) return;
@@ -8019,21 +8201,24 @@ async function boot() {
   };
 
   // Hボムプランナーの操作（エディタとマスシートで共用、SW95）。
+  // Hボムプランナーの操作（エディタとマスシートで共用、SW95）。
+  // 状態は「手順（手の並び）」が正で、場は手順を再生して作る。
+  // ボム・付着を直接外した時は並びとの対応が崩れるため、手順を
+  // 破棄して場だけを残す（手順の表示は消える）。
   function makeHbombHandlers(env) {
+    // 手順を再生して場を組み直す（仮のボムは手順の外で持つ）。
+    const rebuildField = (ctx, st) => {
+      const proc = procedureSteps(ctx.data, ctx.members, ctx.enemies, st.hands || []);
+      st.field = proc.field;
+    };
     return {
-      onHbombMode: (mode) => {
-        const holder = env.state();
-        if (!holder || !holder.hbomb) return;
-        holder.hbomb.mode = mode;
-        env.rerender();
-      },
       onHbombTarget: (index) => {
         const holder = env.state();
         if (!holder || !holder.hbomb) return;
         holder.hbomb.target = index;
         env.rerender();
       },
-      onHbombRenAction: (memberId, actionKey) => {
+      onHbombAction: (memberId, actionKey) => {
         const holder = env.state();
         if (!holder || !holder.hbomb) return;
         const ctx = env.context();
@@ -8042,37 +8227,61 @@ async function boot() {
         const actx = memberActions(ctx.data, ctx.members.find((m) => m.id === memberId) || {})
           .find((c) => c.action.key === actionKey);
         if (!actx) return;
-        const next = applyAction(st.field, actx, st.target, 0);
-        if (next) st.field = next;
+        // 手順が破棄されている（場だけの）状態で手を足す時は、
+        // いまの場から手順を作り直せないため、場へ直接適用し
+        // 手順は持たない。
+        if (!st.hands) {
+          const next = applyAction(st.field, actx, st.target, 0);
+          if (next) st.field = next;
+          env.rerender();
+          return;
+        }
+        const proc = procedureSteps(ctx.data, ctx.members, ctx.enemies, st.hands);
+        if (!applyAction(proc.field, actx, st.target, 0)) { env.rerender(); return; }
+        st.hands = [...st.hands, { memberId, actionKey, target: st.target }];
+        rebuildField(ctx, st);
         env.rerender();
       },
       onHbombRemoveBomb: (enemyIdx, bombIdx) => {
         const holder = env.state();
         if (!holder || !holder.hbomb || !holder.hbomb.field) return;
-        holder.hbomb.field = removeBomb(holder.hbomb.field, enemyIdx, bombIdx);
+        const st = holder.hbomb;
+        // 表示の場は「手順の場のボムの後ろに、その敵の仮のボムが
+        // 並んだ順」でできている。番号が手順側の個数以上なら仮。
+        const baseCount = st.field.enemies[enemyIdx]
+          ? st.field.enemies[enemyIdx].bombs.length : 0;
+        if (bombIdx >= baseCount) {
+          const hypoIdxs = (st.hypos || [])
+            .map((h, i) => (h.enemyIdx === enemyIdx ? i : -1)).filter((i) => i >= 0);
+          const at = hypoIdxs[bombIdx - baseCount];
+          if (typeof at === 'number') st.hypos = st.hypos.filter((_, i) => i !== at);
+        } else {
+          st.field = removeBomb(st.field, enemyIdx, bombIdx);
+          st.hands = null;
+        }
         env.rerender();
       },
       onHbombDebuffs: (enemyIdx) => {
         openHbombDebuffPopup(env, enemyIdx);
       },
-      onHbombAddHand: (memberId, actionKey) => {
+      onHbombRemoveStep: (index) => {
         const holder = env.state();
-        if (!holder || !holder.hbomb) return;
-        holder.hbomb.hands = [...holder.hbomb.hands, {
-          memberId, actionKey, target: holder.hbomb.target,
-        }];
+        if (!holder || !holder.hbomb || !holder.hbomb.hands) return;
+        const ctx = env.context();
+        if (!ctx) return;
+        const st = holder.hbomb;
+        st.hands = st.hands.slice(0, index);
+        rebuildField(ctx, st);
         env.rerender();
       },
-      onHbombRemoveHand: (index) => {
+      onHbombHypo: (kind, mult) => {
         const holder = env.state();
         if (!holder || !holder.hbomb) return;
-        holder.hbomb.hands = holder.hbomb.hands.filter((_, i) => i !== index);
-        env.rerender();
-      },
-      onHbombTurn: (turn) => {
-        const holder = env.state();
-        if (!holder || !holder.hbomb) return;
-        holder.hbomb.detonateTurn = turn;
+        const st = holder.hbomb;
+        const m = Number(mult);
+        if (!['fast', 'heavy', 'ren'].includes(kind)) return;
+        if (!Number.isFinite(m) || m <= 0) return;
+        st.hypos = [...(st.hypos || []), { enemyIdx: st.target, kind, mult: m }];
         env.rerender();
       },
       onHbombOmakase: () => {
@@ -8081,18 +8290,32 @@ async function boot() {
         const ctx = env.context();
         if (!ctx) return;
         const st = holder.hbomb;
-        if (st.mode === 'ren') {
-          const sol = solveComposition(ctx.data, ctx.members, ctx.enemies);
-          st.field = sol.field;
-        } else {
-          const rctx = buildReplayCtx(ctx.data, ctx.members, ctx.enemies, {
-            meGaugeMembers: hbombMeGaugeMembers(ctx.members),
-            secretGaugeOf: hbombSecretGauges(ctx.members),
-          });
-          const sol = solveSequence(rctx, st.detonateTurn);
-          st.hands = sol.hands;
-        }
+        if (st.busy) return;
+        // 探索は数秒かかることがある（版187）。先に「計算中」を
+        // 描いてブラウザへ描画の機会を譲ってから探索を始める。
+        // 譲らずに探索すると、計算中表示自体が固まって出ない。
+        // 探索が失敗しても計算中表示は残さない（finally で戻す）。
+        st.busy = true;
         env.rerender();
+        const run = () => {
+          try {
+            if (holder.hbomb === st) {
+              const sol = solveComposition(ctx.data, ctx.members, ctx.enemies);
+              st.field = sol.field;
+              st.hands = sol.hands.map((h) => ({
+                memberId: h.memberId, actionKey: h.actionKey, target: h.target,
+              }));
+            }
+          } finally {
+            st.busy = false;
+            env.rerender();
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => setTimeout(run, 0));
+        } else {
+          setTimeout(run, 0);
+        }
       },
       onHbombReset: () => {
         const holder = env.state();
@@ -8101,6 +8324,7 @@ async function boot() {
         if (!ctx) return;
         holder.hbomb.field = emptyField(ctx.enemies);
         holder.hbomb.hands = [];
+        holder.hbomb.hypos = [];
         env.rerender();
       },
     };
@@ -8357,6 +8581,18 @@ async function boot() {
       buildCtx.orbCt = null;
       buildCtx.orbKind = null;
       renderOrbPicker();
+    },
+    onLineageTap: (index) => {
+      if (!buildCtx) return;
+      const slot = buildCtx.slots[index];
+      if (!slot || !slot.megidoId) return;
+      const sum = reishouSlotSummary(slot.megidoId);
+      if (sum && sum.lineage) {
+        // 戻るとエディタを組み直す（全画面層が破棄されているため）。
+        openLineageInfo(sum.lineage.name, slot.megidoId, () => {
+          if (buildCtx) renderBuilder();
+        });
+      }
     },
     onReishouTap: (index) => {
       if (!buildCtx) return;
@@ -8950,8 +9186,13 @@ async function boot() {
       states,
       viewOnly: !floorReached(derived, viewFloor),
       // 点滅は今いる階のマップだけ（閲覧中の先の階では「次」を主張しない）。
+      // 点滅の対象は解放可能な候補全部（2026-11-27 マスター決定・案A）。
+      // nextId は代表の1つで、初期スクロール位置の目当てに使う。
       nextId: viewFloor === derived.currentFloor
         ? nextSquareId(structure, derived.cleared, viewFloor)
+        : null,
+      nextIds: viewFloor === derived.currentFloor
+        ? nextSquareIds(structure, derived.cleared, viewFloor)
         : null,
       onTapSquare: (squareId) => openSquare(squareId),
     });
@@ -9053,7 +9294,7 @@ async function boot() {
     }
     const randomRec = nextRec.find((r) => r.style === 'RANDOM');
     if (randomRec) {
-      nextRecoveryLines.push(`ランダム回復: ${randomRec.nextFloor}F（どのスタイルが回復するかは探索の結果で決まります）`);
+      nextRecoveryLines.push(`ランダム回復: ${randomRec.nextFloor}F`);
     }
 
     const pick = condCtx.pickId ? byId.get(condCtx.pickId) : null;
@@ -9569,18 +9810,24 @@ async function boot() {
   }
 
   // 月の締めの確認（原則9）: 残るものとリセットされるものを示してから締める。
+  // 書き出し付きの確定は、締めた後に書き出す（ファイルの中身でその
+  // ランが「過去のラン」として入った状態にするため）。着地は通常の
+  // 締めと同じ（2026-12-01、マスター承認）。
   function openCloseMonthConfirm(onCancel, onAfter) {
     const ops = currentOps(history);
     const battles = ops.filter((o) => o.type === 'battle');
     const statsText = `今のラン: 戦闘${battles.length}（勝利${battles.filter((o) => o.result === 'win').length}・敗北${battles.filter((o) => o.result === 'lose').length}・リタイア${battles.filter((o) => o.result === 'retreat').length}）／探索${ops.filter((o) => o.type === 'explore').length}`;
+    const finishClose = async (withExport) => {
+      await closeMonth();
+      if (withExport) await doExport();
+      await update();
+      overlay.close();
+      if (onAfter) onAfter();
+      else openRecordsView();
+    };
     overlay.openSheet(buildCloseMonthConfirmView({ statsText }, {
-      onConfirm: async () => {
-        await closeMonth();
-        await update();
-        overlay.close();
-        if (onAfter) onAfter();
-        else openRecordsView();
-      },
+      onConfirm: () => finishClose(false),
+      onConfirmExport: () => finishClose(true),
       onCancel,
     }));
   }

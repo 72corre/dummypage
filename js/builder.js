@@ -109,9 +109,12 @@ function slotSpdDetailNode(parts) {
 // 幅で流れて見切れるため（リーダー枠で専が見切れ絆がはみ出した
 // 実例）。印が無い枠では行自体を出さない（素早さ注記と同じ作法）。
 // summary: { count, max, special, bond, spdNotes: [{ name,
-// segments: [{ text, dir }] }] }。注記の数値は合算済みで、向きは
-// 内訳と同じ↑↓＋色の統一表記で出す。
-function reishouSummaryNode(summary) {
+// segments: [{ text, dir }] }], lineage: { name, level } | null }。
+// 注記の数値は合算済みで、向きは内訳と同じ↑↓＋色の統一表記で出す。
+// 系譜の発動表示（2026-11-29）は印の行と同じ作法で「霊宝 n/4」の
+// 下の決まった行に出し、タップで効果文へ進む（onLineageTap が
+// ある時だけ。行自体は発動中の系譜がある時だけ出す）。
+function reishouSummaryNode(summary, onLineageTap) {
   const s = summary || { count: 0, max: 4, special: false, bond: false, spdNotes: [] };
   const wrap = el('span', 'reishou-summary');
   const head = el('span', 'reishou-summary-head', `霊宝 ${s.count}/${s.max || 4}`);
@@ -121,6 +124,17 @@ function reishouSummaryNode(summary) {
     if (s.special) marks.append(el('span', 'reishou-mark', '専'));
     if (s.bond) marks.append(el('span', 'reishou-mark', '絆'));
     wrap.append(marks);
+  }
+  if (s.lineage) {
+    const lin = el('span', 'reishou-lineage-line', `系譜『${s.lineage.name}』Lv${s.lineage.level}`);
+    if (typeof onLineageTap === 'function') {
+      lin.classList.add('tappable');
+      lin.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        onLineageTap();
+      });
+    }
+    wrap.append(lin);
   }
   for (const note of s.spdNotes || []) {
     // 狭い枠では数値（色つき）が先に目に入る並びにする: 向きと
@@ -429,28 +443,31 @@ function candReasonsNode(lines) {
   return wrap;
 }
 
-// Hボムプランナーの区画（2026-11-19 実装フライト、ユーザー承認
-// 済みの形）。上段が戦場（敵の陣形・ボム枠・HP）、下段が操作
-// エリア（ボムの行動の選択肢）。説明文は置かず、ゲームの戦闘
-// 画面の作りで伝える。初期状態は空で、「おまかせ」でツールが
-// 出した最適解が入る。
-// hbomb: { mode: 'ren'|'turn', rows: [[enemyIdx...], ...],
+// Hボムプランナーの区画（2026-11-19 実装フライト、2026-11-28
+// 手順形へ作り替え）。上段が戦場（敵の陣形・ボム枠・HP）、中段が
+// 手順（作る順番の番号つき一覧）、下段が操作エリア（ボムの行動の
+// 選択肢と仮のボム）。説明文は置かず、ゲームの戦闘画面の作りで
+// 伝える。初期状態は空で、「おまかせ」でツールが出した倒せる
+// 手順が入る。
+// hbomb: { rows: [[enemyIdx...], ...],
 //   enemies: [{ index, name, hpText, barPct, resultText, kills,
 //               debuffs: [label...],
-//               bombs: [{ label, kind, boosted }] }],
-//   selectedTarget, factorText,
+//               bombs: [{ label, kind, boosted, hypo }] }],
+//   selectedTarget, factorText, busy,
 //   actions: [{ memberId, actionKey, label, sub, ok, reason }],
-//   detonateTurn, steps: [{ index, turn, label, note, ok, reason }],
-//   clockText, clockOk, notes: [] }
-// cb: onHbombMode, onHbombTarget, onHbombRenAction,
-//     onHbombRemoveBomb, onHbombAddHand, onHbombRemoveHand,
-//     onHbombTurn, onHbombOmakase, onHbombReset, onHbombDebuffs
+//   steps: [{ index, label, moves: [], weight, ok, reason }],
+//   conclusionText,
+//   hypo: { kinds: ['fast','heavy','ren'], targetName }, notes: [] }
+// cb: onHbombTarget, onHbombAction, onHbombRemoveBomb,
+//     onHbombRemoveStep, onHbombHypo, onHbombOmakase,
+//     onHbombReset, onHbombDebuffs
 // マスシートのシミュレーター（SW95）でも同じ本体を使うため export する。
 export function hbombSectionNode(hb, cb) {
   const sec = el('div', 'hbomb-section');
   const head = el('div', 'hbomb-head');
   head.append(el('div', 'build-section-title', 'ハイドロボムの計画'));
   const omakase = el('button', 'hbomb-omakase-btn', 'おまかせ');
+  if (hb.busy) omakase.disabled = true;
   omakase.addEventListener('click', () => cb.onHbombOmakase());
   head.append(omakase);
   const reset = el('button', 'hbomb-reset-btn', '空にする');
@@ -458,23 +475,16 @@ export function hbombSectionNode(hb, cb) {
   head.append(reset);
   sec.append(head);
 
-  const tabs = el('div', 'hbomb-tabs');
-  for (const [mode, label] of [['ren', '錬の倍率から'], ['turn', 'ターン数から']]) {
-    const tab = el('button', `hbomb-tab${hb.mode === mode ? ' on' : ''}`, label);
-    tab.addEventListener('click', () => cb.onHbombMode(mode));
-    tabs.append(tab);
+  // おまかせの探索中（版187）: 「計算中……」と回る印を出す。
+  // 探索は数秒かかることがあり、その間を無反応に見せないため。
+  // 印の回転は CSS の transform アニメーションで、探索でメイン
+  // スレッドが塞がれている間も合成側で回り続ける。
+  if (hb.busy) {
+    const busy = el('div', 'hbomb-busy');
+    busy.append(el('span', 'hbomb-spinner'));
+    busy.append(el('span', 'hbomb-busy-text', '計算中……'));
+    sec.append(busy);
   }
-  if (hb.mode === 'turn') {
-    const turnBox = el('span', 'hbomb-turnbox');
-    turnBox.append(el('span', 'hbomb-control-label', '起爆'));
-    for (const t of [3, 4, 5]) {
-      const chip = el('button', `hbomb-chip${t === hb.detonateTurn ? ' on' : ''}`, `${t}ターン`);
-      chip.addEventListener('click', () => cb.onHbombTurn(t));
-      turnBox.append(chip);
-    }
-    tabs.append(turnBox);
-  }
-  sec.append(tabs);
 
   // 戦場: 敵の陣形どおり2段に並べる。各敵にボム枠とHP。
   const field = el('div', 'hbomb-field');
@@ -500,13 +510,9 @@ export function hbombSectionNode(hb, cb) {
       if (e.bombs.length) {
         const bombs = el('div', 'hbomb-bombs');
         e.bombs.forEach((b, bi) => {
-          if (hb.mode === 'ren') {
-            const chip = el('button', `hbomb-bomb kind-${b.kind}${b.boosted ? ' boosted' : ''}`, b.label);
-            chip.addEventListener('click', () => cb.onHbombRemoveBomb(idx, bi));
-            bombs.append(chip);
-          } else {
-            bombs.append(el('span', `hbomb-bomb kind-${b.kind}${b.boosted ? ' boosted' : ''}`, b.label));
-          }
+          const chip = el('button', `hbomb-bomb kind-${b.kind}${b.boosted ? ' boosted' : ''}${b.hypo ? ' hypo' : ''}`, b.label);
+          chip.addEventListener('click', () => cb.onHbombRemoveBomb(idx, bi));
+          bombs.append(chip);
         });
         tile.append(bombs);
       }
@@ -530,25 +536,29 @@ export function hbombSectionNode(hb, cb) {
   sec.append(field);
   if (hb.factorText) sec.append(el('p', 'hbomb-factor', hb.factorText));
 
-  // ターン数モードの手の並び（タップで外す）。
-  if (hb.mode === 'turn' && hb.steps.length) {
+  // 手順: 作る順番に番号で並べる。各行は「誰の・何を・どの敵に」
+  // + その手での倍率・同時爆破補正・強化の動き + 重さ。行の
+  // タップで、その手から後ろを取り除く。
+  if (hb.steps && hb.steps.length) {
     const list = el('div', 'hbomb-steps');
-    let lastTurn = 0;
     for (const s of hb.steps) {
-      if (s.turn !== lastTurn) {
-        list.append(el('div', 'hbomb-step-turn', `${s.turn}ターン目`));
-        lastTurn = s.turn;
+      const chip = el('button', `hbomb-step${s.ok ? '' : ' ng'}`);
+      chip.append(el('span', 'hbomb-step-no', `${s.index + 1}`));
+      const body = el('span', 'hbomb-step-body');
+      body.append(el('span', 'hbomb-step-label', s.label));
+      if (s.moves && s.moves.length) {
+        body.append(el('span', 'hbomb-step-move', s.moves.join('・')));
       }
-      const chip = el('button', `hbomb-step${s.ok ? '' : ' ng'}`, s.label);
-      if (s.note) chip.append(el('span', 'hbomb-step-note', s.note));
-      if (!s.ok && s.reason) chip.append(el('span', 'hbomb-step-ng', s.reason));
-      chip.addEventListener('click', () => cb.onHbombRemoveHand(s.index));
+      if (!s.ok && s.reason) body.append(el('span', 'hbomb-step-ng', s.reason));
+      chip.append(body);
+      chip.append(el('span', 'hbomb-step-weight', `重さ${s.weight}`));
+      chip.addEventListener('click', () => cb.onHbombRemoveStep(s.index));
       list.append(chip);
     }
     sec.append(list);
   }
-  if (hb.mode === 'turn' && hb.clockText) {
-    sec.append(el('p', `hbomb-clock${hb.clockOk ? '' : ' ng'}`, hb.clockText));
+  if (hb.conclusionText) {
+    sec.append(el('p', 'hbomb-conclusion', hb.conclusionText));
   }
 
   // 操作エリア: 選択中の敵へのボムの行動（錬成も行動の1つ）。
@@ -558,21 +568,38 @@ export function hbombSectionNode(hb, cb) {
     chip.append(el('span', 'hbomb-action-label', a.label));
     if (a.sub) chip.append(el('span', 'hbomb-action-sub', a.sub));
     if (!a.ok && a.reason) chip.append(el('span', 'hbomb-action-reason', a.reason));
-    chip.addEventListener('click', () => {
-      if (hb.mode === 'ren') cb.onHbombRenAction(a.memberId, a.actionKey);
-      else cb.onHbombAddHand(a.memberId, a.actionKey);
-    });
+    chip.addEventListener('click', () => cb.onHbombAction(a.memberId, a.actionKey));
     palette.append(chip);
   }
   sec.append(palette);
+
+  // 仮のボム: 倍率を指定して選択中の敵に置く仮想ボム。
+  // 「あと何倍あれば倒せるか」を探るためのもので、手順には
+  // 混ぜない。結果は仮込みと実在の手だけを分けて出す。
+  if (hb.hypo) {
+    const hypoBox = el('div', 'hbomb-hypo');
+    hypoBox.append(el('span', 'hbomb-hypo-label', `仮のボム（${hb.hypo.targetName}に置く）`));
+    const input = el('input', 'hbomb-hypo-input');
+    input.type = 'number';
+    input.min = '0';
+    input.step = '0.5';
+    input.placeholder = '倍率';
+    hypoBox.append(input);
+    const kindLabel = { fast: '速', heavy: '重', ren: '錬' };
+    for (const kind of hb.hypo.kinds) {
+      const b = el('button', 'hbomb-hypo-btn', kindLabel[kind]);
+      b.addEventListener('click', () => cb.onHbombHypo(kind, input.value));
+      hypoBox.append(b);
+    }
+    sec.append(hypoBox);
+  }
   for (const n of hb.notes || []) sec.append(el('p', 'hbomb-note', n));
   return sec;
 }
 
 // 付着一覧のポップアップ（シートの中身）。敵の弱体・虚弱チップの
 // タップで開く。付いている弱体・状態異常を発生源つきで並べ、
-// 各項目のタップでその付着を取り除く（ターン数モードでは
-// 発生源の手を外す形になる旨を note で出す）。
+// 各項目のタップでその付着を取り除く。
 // vm: { enemyName, note,
 //       items: [{ ref, label, source, meta }] }
 // cb: onRemove(ref)
@@ -685,7 +712,7 @@ export function buildKyoenCounterPopup(vm, cb) {
 // 一画面（約660px）に収まる並びにする: 敵（ゲージ＋見通し帯）→
 // 地形の状態 → 行動チップ → ターン終了／巻き戻し → 結論。
 // 説明文は置かず、ゲームの表記と数値で伝える。
-// kyoen: { setupDone, turnText, setupSummary,
+// kyoen: { setupDone, turnText, setupSummary, terrainNote,
 //   enjouChoices: [{ uid, label, sub, on }],
 //   convertChoices: [{ uid, label, sub, on }],
 //   fireChoices: [{ uid, label, sub, disabled? }],
@@ -764,6 +791,8 @@ export function kyoenSectionNode(ky, cb) {
   }
 
   if (ky.setupSummary) sec.append(el('p', 'kyoen-terrain', `地形: 狂炎（${ky.setupSummary}）`));
+  // 地形ダメージ補正の内訳と持続+1 の出どころ（地形の数の理由）。
+  if (ky.terrainNote) sec.append(el('p', 'kyoen-terrain-note', ky.terrainNote));
   const acts = el('div', 'kyoen-chips');
   for (const ch of ky.fireChoices) {
     const chip = el('button', 'kyoen-chip');
@@ -1037,7 +1066,9 @@ export function buildFormationEditor(vm, cb) {
         // 霊宝ボタンは圧縮表示（個数＋専用印＋素早さ分だけ）。
         // 名前の確認と付け替えはピッカー側で行う。
         const reiBtn = el('button', 'build-slot-reishou');
-        reiBtn.append(reishouSummaryNode(slot.reishouSummary));
+        reiBtn.append(reishouSummaryNode(slot.reishouSummary,
+          typeof cb.onLineageTap === 'function'
+            ? () => cb.onLineageTap(slot.index) : undefined));
         reiBtn.dataset.slotIndex = String(slot.index);
         reiBtn.addEventListener('click', () => cb.onReishouTap(slot.index));
         cell.append(reiBtn);
@@ -1078,7 +1109,7 @@ export function buildFormationEditor(vm, cb) {
 
   // (2.6) Hボムプランナー: 編成にHボム技を持つメギドがいる時だけ
   // 出す。戦場と選択肢を1つの区画に収める。
-  if (vm.hbomb && typeof cb.onHbombMode === 'function') {
+  if (vm.hbomb && typeof cb.onHbombAction === 'function') {
     content.append(hbombSectionNode(vm.hbomb, cb));
   }
 
@@ -1764,6 +1795,30 @@ export function buildEnemyPicker(vm, cb) {
   return { top, content, searchInput: search };
 }
 
+// 系譜の効果文シート（2026-11-29）: 枠・確認・ピッカーの系譜の
+// 発動表示のタップ先。効果文は生成データ（lineages.v1.json、正本は
+// corpus-reishou/_lineages.json）の転記で、アプリ側では書き換え
+// ない。現在のレベルは太字で示し、状態文（そのメギドの装備での
+// 発動状態）は main 側が事実として渡す。
+// vm: { name, lv1Text, lv2Text, notes, level, stateText }
+export function buildLineageInfo(vm) {
+  const wrap = el('div', 'lineage-info');
+  wrap.append(el('div', 'hbomb-popup-title', `系譜『${vm.name}』`));
+  if (vm.stateText) wrap.append(el('p', 'lineage-info-state', vm.stateText));
+  const lv1 = el('p', 'lineage-info-effect');
+  lv1.append(el('span', 'lineage-info-lv', 'Lv1: '));
+  lv1.append(el('span', vm.level === 1 ? 'lineage-info-current' : '', vm.lv1Text));
+  wrap.append(lv1);
+  const lv2 = el('p', 'lineage-info-effect');
+  lv2.append(el('span', 'lineage-info-lv', 'Lv2: '));
+  lv2.append(el('span', vm.level === 2 ? 'lineage-info-current' : '', vm.lv2Text));
+  wrap.append(lv2);
+  if (vm.notes) wrap.append(el('p', 'hbomb-popup-note', vm.notes));
+  wrap.append(el('p', 'hbomb-popup-note',
+    '発動条件: 同じ系譜の霊宝を3つ以上装備し、系譜ポイントの合計が30p以上でLv1、65p以上でLv2'));
+  return wrap;
+}
+
 // ---- 霊宝の選択（棚卸し 5-20 の霊宝側） ----
 // 装備できるもの（スタイルで判定）だけを出し、検索と系譜フィルタで
 // 絞る。装備は1体4枠までで、同じ霊宝を複数の枠に付けることもできる。
@@ -1772,16 +1827,20 @@ export function buildEnemyPicker(vm, cb) {
 // 出口はトップ右の「完了」1つ（2026-11-25 再設計）。
 // vm: { memberName, query, lineages: [系譜名], lineageFilter,
 //       filterOpen,
+//       lineageTallies: [{ name, count, points, level, styleOk,
+//               lackText, toLv2Text }]（現在の装備の系譜ごとの集計。
+//               装備に系譜が無ければ空）,
 //       slots: [{ name } | null]（4枠ぶん）, activeSlot: 枠番号,
-//       rows: [{ id, name, meta, lineage, size, statsText, effectsText,
+//       rows: [{ id, name, meta, lineage, lineagePoints, size,
+//               statsText, effectsText,
 //               slotIndexes: [枠番号], spdAfterText, spdAfterDir }],
 //       shownCount, totalCount, clearSpdAfterText, clearSpdAfterDir }
 // spdAfterText は素早さ補正のある行だけに付く「付けると素早さ○○」
 // （オーブピッカーと同じ形）。clearSpdAfterText は編集中の枠に
 // 素早さ補正のある霊宝が付いている時だけの「外すと素早さ○○」。
 // 向き（dir）は ↑↓と色の統一表記に使う。
-// cb: { onQuery, onLineageFilter, onSelectSlot(index), onClearSlot(),
-//       onPick(id), onDone }
+// cb: { onQuery, onLineageFilter, onLineageInfo(name),
+//       onSelectSlot(index), onClearSlot(), onPick(id), onDone }
 // 戻り値: { top, content, searchInput, bottom }
 export function buildReishouPicker(vm, cb) {
   // トップ（常時固定）: 1行目 = 見出し＋絞り込み＋［完了］（トップ右は
@@ -1817,6 +1876,30 @@ export function buildReishouPicker(vm, cb) {
     state.append(spdAfterLine(vm.clearSpdAfterText, vm.clearSpdAfterDir, 'reishou-spd-after'));
   }
   top.append(state);
+  // 系譜の集計（2026-11-29）: 現在の装備の系譜ごとに、個数・合計
+  // ポイント・発動まであといくつ/何点か。組み合わせを考える場所
+  // なので枠チップの下（常時固定側）に出す。装備に系譜が無ければ
+  // 塊自体を出さない。発動中の行はタップで効果文へ進む。
+  if (Array.isArray(vm.lineageTallies) && vm.lineageTallies.length > 0) {
+    const tally = el('div', 'reishou-lineage-tally');
+    for (const t of vm.lineageTallies) {
+      if (t.level > 0) {
+        const btn = el('button', 'lineage-tally-row active',
+          `系譜『${t.name}』Lv${t.level} 発動中（${t.count}個・${t.points}p）`
+          + (t.toLv2Text ? `／${t.toLv2Text}` : ''));
+        btn.dataset.lineage = t.name;
+        btn.addEventListener('click', () => cb.onLineageInfo(t.name));
+        tally.append(btn);
+      } else if (!t.styleOk) {
+        tally.append(el('div', 'lineage-tally-row',
+          `${t.name} ${t.count}個・${t.points}p（このスタイルでは発動しない）`));
+      } else {
+        tally.append(el('div', 'lineage-tally-row',
+          `${t.name} ${t.count}個・${t.points}p（${t.lackText}で発動）`));
+      }
+    }
+    top.append(tally);
+  }
   const filterBox = pickerFilterBox(vm, cb);
   const search = document.createElement('input');
   search.className = 'formation-search';
@@ -1861,7 +1944,10 @@ export function buildReishouPicker(vm, cb) {
     const nameLine = el('div', 'cand-line1');
     nameLine.append(el('span', 'cand-name-text', row.name));
     if (row.lineage) {
-      nameLine.append(el('span', 'reishou-lineage-mark', row.lineage));
+      // 系譜の印にはポイントも併記する（2026-11-29 マスター指示）。
+      nameLine.append(el('span', 'reishou-lineage-mark',
+        typeof row.lineagePoints === 'number'
+          ? `${row.lineage} ${row.lineagePoints}p` : row.lineage));
     }
     if (row.size) {
       nameLine.append(el('span', 'reishou-size', row.size));
